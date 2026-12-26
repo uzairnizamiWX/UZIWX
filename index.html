@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UziWx: North America weather and catastrophe desk</title>
+<meta name="description" content="Interactive North American weather map: radar and satellite with a time slider, HRRR and Canadian model fields, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="vendor/maplibre-gl-5.24.1/maplibre-gl.css">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>UziWx</h1>
+      <p class="sub">North America weather and catastrophe desk</p>
+    </div>
+  </div>
+  <div class="topstats" id="topstats" aria-live="polite"></div>
+  <div class="topctl">
+    <button id="unitBtn" class="chip" type="button" title="Switch units">°F · mph · in</button>
+    <button id="menuBtn" class="chip only-sm" type="button" aria-controls="side" aria-expanded="false">Layers</button>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="side" id="side">
+    <section>
+      <h2>Map</h2>
+      <div class="seg" role="group" aria-label="Base map" id="baseSeg"></div>
+      <label class="tog"><input type="checkbox" id="globeTog"> Globe view (experimental)</label>
+    </section>
+
+    <section>
+      <h2>Layers</h2>
+      <p class="muted small">Top of the list draws on top. Use the arrows to reorder and the slider for transparency.</p>
+      <div id="layerPanel"></div>
+    </section>
+
+    <section>
+      <h2>Active alerts</h2>
+      <div class="seg" role="group" aria-label="Alert country">
+        <button type="button" class="on" data-ctry="all">All</button>
+        <button type="button" data-ctry="US">US</button>
+        <button type="button" data-ctry="CA">Canada</button>
+      </div>
+      <ol id="alertList" class="alerts"><li class="muted">Loading alerts…</li></ol>
+    </section>
+
+    <section>
+      <h2>Coming next</h2>
+      <ul class="planned">
+        <li>v0.3: GFS and ECMWF fields (MSLP, 500 mb height, gust, precipitation, precipitable water, MUCAPE) with hover values, compare mode and a climatology-percentile view</li>
+        <li>v0.4: historical tornado, hail, wind and hurricane layers</li>
+        <li>Phase 2: insurance and loss overlay</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Feed health</h2>
+      <ul id="health" class="health"></ul>
+      <p class="muted small">Every feed is listed in <code>js/sources.js</code>. A red dot is the first sign a provider changed something.</p>
+    </section>
+  </aside>
+
+  <div class="mapwrap">
+    <div id="map" role="application" aria-label="Weather map. Click anywhere for a point report."></div>
+    <div class="hint" id="hint">Click anywhere for a forecast ranked against 30 years of climate</div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="timebar" id="timebar">
+      <button id="playBtn" class="tbtn" type="button" aria-label="Play animation">▶</button>
+      <div class="tmain">
+        <div class="tlabels"><b id="tLabel">Now</b><span id="tSub" class="muted"></span></div>
+        <input type="range" id="tSlider" min="0" max="1" value="0" step="1" aria-label="Map time">
+        <div class="tticks"><span>−3 h</span><span>Now</span><span>+18 h</span></div>
+      </div>
+      <button id="nowBtn" class="chip" type="button">Now</button>
+    </div>
+  </div>
+
+  <aside class="point" id="point" hidden aria-live="polite">
+    <button class="close" id="closePoint" type="button" aria-label="Close point report">×</button>
+    <div id="pointBody"></div>
+  </aside>
+</main>
+
+<footer class="foot">
+  Data: NOAA/NWS, NOAA/SPC, NOAA/NHC, Iowa Environmental Mesonet, NOAA nowCOAST, USGS, NASA GIBS, Open-Meteo.com (ERA5, CC BY 4.0).
+  Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.
+  Base map: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors.
+  Personal, non-commercial project. Not an official forecast: always follow your local weather service. <a href="privacy.html">Privacy</a>
+</footer>
+
+<script src="vendor/maplibre-gl-5.24.1/maplibre-gl.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/climate.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
