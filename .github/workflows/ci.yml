@@ -46,6 +46,10 @@ jobs:
           console.log('CSP covers',hosts.size,'hosts');"
       - name: Unit tests for model maths
         run: node scripts/test_models.js
+      - name: Worker test (R2 model route)
+        run: |
+          node --check worker.mjs
+          node scripts/test_worker.mjs
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
