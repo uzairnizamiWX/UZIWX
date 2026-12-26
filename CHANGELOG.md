@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 (2026-12-26)
+- Storage policy: forecasts only. The model archive (every run's hour-0 analysis) is off by default (ARCHIVE = False in scripts/models/fields.py), so R2 storage stays flat at about 3.5 GB worst case and inside the free 10 GB.
+- The latest 4 runs are kept instead of 2, for a two-day trend loop.
+
 ## 0.3.1 (2026-12-26)
 Redesigned interface: map first, less clutter, room to grow.
 - The left sidebar is replaced by top-bar menus (Radar and satellite, Models, Hazards, History, Exposure), each a dropdown of layers with on/off switches, grouped into sub-sections. Badges show how many layers are on per menu.
