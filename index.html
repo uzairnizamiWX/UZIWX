@@ -4,80 +4,100 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UziWx: North America weather and catastrophe desk</title>
-<meta name="description" content="Interactive North American weather map: radar and satellite with a time slider, HRRR and Canadian model fields, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
+<meta name="description" content="Interactive North American weather map: radar and satellite with a time slider, our own GFS model fields, HRRR and Canadian models, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.1/maplibre-gl.css">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-radar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></g></symbol>
+  <symbol id="i-model" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 4.5 9-4.5" opacity=".55"/></g></symbol>
+  <symbol id="i-hazard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5M12 17.4v.1"/></g></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4M12 7.5V12l3 2"/></g></symbol>
+  <symbol id="i-exposure" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 21V9l6-4v16M10 21V11l10 3v7"/><path d="M2 21h20"/></g></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2V6Z"/><path d="M9 4v14M15 6v14"/></g></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
 <header class="top">
-  <div class="brand">
+  <a class="brand" href="#" aria-label="UziWx home">
     <span class="mark" aria-hidden="true"></span>
-    <div>
-      <h1>UziWx</h1>
-      <p class="sub">North America weather and catastrophe desk</p>
-    </div>
-  </div>
-  <div class="topstats" id="topstats" aria-live="polite"></div>
-  <div class="topctl">
-    <button id="unitBtn" class="chip" type="button" title="Switch units">°F · mph · in</button>
-    <button id="menuBtn" class="chip only-sm" type="button" aria-controls="side" aria-expanded="false">Layers</button>
+    <span><b>UziWx</b><small>Weather and catastrophe desk</small></span>
+  </a>
+  <nav class="menus" id="menus" aria-label="Layer menus">
+    <button type="button" class="mbtn" data-pop="obs" aria-expanded="false"><svg><use href="#i-radar"/></svg>Radar &amp; satellite<span class="cnt" data-cnt="obs"></span></button>
+    <button type="button" class="mbtn" data-pop="model" aria-expanded="false"><svg><use href="#i-model"/></svg>Models<span class="cnt" data-cnt="model"></span></button>
+    <button type="button" class="mbtn" data-pop="hazard" aria-expanded="false"><svg><use href="#i-hazard"/></svg>Hazards<span class="cnt" data-cnt="hazard"></span></button>
+    <button type="button" class="mbtn" data-pop="hist" aria-expanded="false"><svg><use href="#i-history"/></svg>History<span class="soon">soon</span></button>
+    <button type="button" class="mbtn" data-pop="exposure" aria-expanded="false"><svg><use href="#i-exposure"/></svg>Exposure<svg class="lock"><use href="#i-lock"/></svg></button>
+  </nav>
+  <div class="tools">
+    <button type="button" class="tbtn2" id="alertsBtn" data-pop="alerts" aria-expanded="false" title="Active alerts"><svg><use href="#i-bell"/></svg><span class="badge" id="alertCount">0</span></button>
+    <button type="button" class="tbtn2" id="statusBtn" data-pop="status" aria-expanded="false" title="Feed health"><span class="dot" id="statusDot"></span><span class="lbl" id="statusText">Feeds</span></button>
+    <button type="button" class="tbtn2" data-pop="mapset" aria-expanded="false" title="Map settings"><svg><use href="#i-map"/></svg></button>
+    <button type="button" class="tbtn2" id="unitBtn" title="Switch units">°F</button>
+    <button type="button" class="tbtn2" data-pop="more" aria-expanded="false" title="More"><svg><use href="#i-more"/></svg></button>
   </div>
 </header>
 
-<main class="shell">
-  <aside class="side" id="side">
-    <section>
-      <h2>Map</h2>
-      <div class="seg" role="group" aria-label="Base map" id="baseSeg"></div>
-      <label class="tog"><input type="checkbox" id="globeTog"> Globe view (experimental)</label>
-    </section>
+<!-- Dropdown panels (one open at a time) -->
+<div class="pop" id="pop-obs" hidden><div class="phead"><h2>Radar &amp; satellite</h2><p>Live observations. Most layers follow the timeline back 3 hours.</p></div><div class="plist" data-group="obs"></div></div>
+<div class="pop" id="pop-model" hidden><div class="phead"><h2>Models</h2><p>Forecast fields. Turning on a GFS layer extends the timeline to 7 days.</p></div><div class="plist" data-group="model"></div></div>
+<div class="pop" id="pop-hazard" hidden><div class="phead"><h2>Hazards</h2><p>Warnings, outlooks and events. Click a shape on the map for details.</p></div><div class="plist" data-group="hazard"></div></div>
+<div class="pop" id="pop-hist" hidden><div class="phead"><h2>History</h2><p>Coming in v0.4: tornado, hail and wind reports since 1950, hurricane tracks, wildfire perimeters and radar archive browsing.</p></div><button type="button" class="wide" data-sheet="history">Preview the History explorer</button></div>
+<div class="pop" id="pop-exposure" hidden><div class="phead"><h2>Exposure <span class="tag">lab</span></h2><p>Drop in a location file and see live, forecast and historical hazards against your TIV. Invite-only lab feature.</p></div><button type="button" class="wide" data-sheet="exposure">What the Exposure lab will do</button></div>
+<div class="pop pop-right" id="pop-alerts" hidden>
+  <div class="phead"><h2>Active alerts</h2></div>
+  <div class="statgrid" id="topstats"></div>
+  <div class="seg" role="group" aria-label="Alert country">
+    <button type="button" class="on" data-ctry="all">All</button><button type="button" data-ctry="US">US</button><button type="button" data-ctry="CA">Canada</button>
+  </div>
+  <ol id="alertList" class="alerts"><li class="muted">Loading alerts…</li></ol>
+</div>
+<div class="pop pop-right" id="pop-status" hidden>
+  <div class="phead"><h2>Feed health</h2><p>Every data source, live. A red dot is the first sign a provider changed something.</p></div>
+  <ul id="health" class="health"></ul>
+</div>
+<div class="pop pop-right" id="pop-mapset" hidden>
+  <div class="phead"><h2>Map</h2></div>
+  <div class="seg" role="group" aria-label="Base map" id="baseSeg"></div>
+  <label class="switch"><input type="checkbox" id="globeTog"><span></span>Globe view (experimental)</label>
+</div>
+<div class="pop pop-right" id="pop-more" hidden>
+  <nav class="morelist">
+    <button type="button" data-sheet="about">About UziWx</button>
+    <button type="button" data-sheet="roadmap">Roadmap</button>
+    <button type="button" data-sheet="credits">Data sources and credits</button>
+    <a href="privacy.html">Privacy</a>
+  </nav>
+</div>
 
-    <section>
-      <h2>Layers</h2>
-      <p class="muted small">Top of the list draws on top. Use the arrows to reorder and the slider for transparency.</p>
-      <div id="layerPanel"></div>
-    </section>
+<main class="stage">
+  <div id="map" role="application" aria-label="Weather map. Click anywhere for a point report."></div>
+  <div class="hint" id="hint">Click anywhere for a forecast ranked against 30 years of climate</div>
 
-    <section>
-      <h2>Active alerts</h2>
-      <div class="seg" role="group" aria-label="Alert country">
-        <button type="button" class="on" data-ctry="all">All</button>
-        <button type="button" data-ctry="US">US</button>
-        <button type="button" data-ctry="CA">Canada</button>
-      </div>
-      <ol id="alertList" class="alerts"><li class="muted">Loading alerts…</li></ol>
-    </section>
-
-    <section>
-      <h2>Coming next</h2>
-      <ul class="planned">
-        <li>v0.3: GFS and ECMWF fields (MSLP, 500 mb height, gust, precipitation, precipitable water, MUCAPE) with hover values, compare mode and a climatology-percentile view</li>
-        <li>v0.4: historical tornado, hail, wind and hurricane layers</li>
-        <li>Phase 2: insurance and loss overlay</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Feed health</h2>
-      <ul id="health" class="health"></ul>
-      <p class="muted small">Every feed is listed in <code>js/sources.js</code>. A red dot is the first sign a provider changed something.</p>
-    </section>
-  </aside>
-
-  <div class="mapwrap">
-    <div id="map" role="application" aria-label="Weather map. Click anywhere for a point report."></div>
-    <div class="hint" id="hint">Click anywhere for a forecast ranked against 30 years of climate</div>
-    <div class="legend" id="legend" hidden></div>
-    <div class="timebar" id="timebar">
-      <button id="playBtn" class="tbtn" type="button" aria-label="Play animation">▶</button>
-      <div class="tmain">
-        <div class="tlabels"><b id="tLabel">Now</b><span id="tSub" class="muted"></span></div>
-        <input type="range" id="tSlider" min="0" max="1" value="0" step="1" aria-label="Map time">
-        <div class="tticks"><span>−3 h</span><span>Now</span><span>+18 h</span></div>
-      </div>
-      <button id="nowBtn" class="chip" type="button">Now</button>
+  <section class="onmap" id="onmap" hidden aria-label="Layers on the map">
+    <header><h2>On the map <span id="onCount"></span></h2><button type="button" class="ghost" id="onCollapse" aria-expanded="true" aria-label="Collapse"><svg><use href="#i-down"/></svg></button></header>
+    <div class="onbody">
+      <ul id="activeList" class="active"></ul>
+      <div class="legend" id="legend" hidden></div>
     </div>
+  </section>
+
+  <div class="timebar" id="timebar">
+    <button id="playBtn" class="tbtn" type="button" aria-label="Play animation">▶</button>
+    <div class="tmain">
+      <div class="tlabels"><b id="tLabel">Now</b><span id="tSub" class="muted"></span></div>
+      <input type="range" id="tSlider" min="0" max="1" value="0" step="1" aria-label="Map time">
+      <div class="tticks"><span>−3 h</span><span>Now</span><span id="tEnd">+18 h</span></div>
+    </div>
+    <button id="nowBtn" class="chip" type="button">Now</button>
   </div>
 
   <aside class="point" id="point" hidden aria-live="polite">
@@ -86,17 +106,23 @@
   </aside>
 </main>
 
+<!-- Full-screen panels for features that need room (History, Exposure, About, Roadmap) -->
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheetbox">
+    <button type="button" class="close" id="sheetClose" aria-label="Close">×</button>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
 <footer class="foot">
-  Data: NOAA/NWS, NOAA/SPC, NOAA/NHC, Iowa Environmental Mesonet, NOAA nowCOAST, USGS, NASA GIBS, Open-Meteo.com (ERA5, CC BY 4.0).
-  Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.
-  Base map: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors.
-  Personal, non-commercial project. Not an official forecast: always follow your local weather service. <a href="privacy.html">Privacy</a>
+  NOAA/NWS · SPC · NHC · NCEP GFS · Iowa Environmental Mesonet · nowCOAST · USGS · NASA GIBS · Open-Meteo (ERA5, CC BY 4.0) · Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada · Base map OpenFreeMap © OpenMapTiles © OpenStreetMap contributors · Not an official forecast · <a href="privacy.html">Privacy</a>
 </footer>
 
 <script src="vendor/maplibre-gl-5.24.1/maplibre-gl.js"></script>
 <script src="js/sources.js"></script>
 <script src="js/layers.js"></script>
 <script src="js/climate.js"></script>
+<script src="js/models.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,7 +1,21 @@
 window.WX_SOURCES = {
   "_comment": "Single source of truth for every external feed. The browser app and scripts/check_sources.py both read this file. Change a feed here, nowhere else. Keep it valid JSON after the '=' sign.",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "sources": [
+    {
+      "id": "models",
+      "name": "UziWx model data (GFS)",
+      "owner": "UziWx pipeline from NOAA NCEP GFS (NOAA Open Data Dissemination on AWS)",
+      "region": "NA",
+      "kind": "pipeline",
+      "url": "data/models/",
+      "refresh_sec": 0,
+      "license": "GFS: US public domain",
+      "attribution": "Model data: NOAA NCEP GFS",
+      "docs": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
+      "note": "Built by .github/workflows/models-gfs.yml; served from R2 at /data/models via functions/data/models.",
+      "phase": 1
+    },
     {
       "id": "geomet",
       "name": "MSC GeoMet WMS (radar, GOES, Canadian models)",

@@ -49,6 +49,7 @@ Known exclusions: WeatherLayers GL needs a paid licence file for production use,
 13. Hybrid access: lab code and lab data live only under `/lab/` paths behind Cloudflare Access. Public pages never load or link lab data.
 14. New data hosts go in `js/sources.js` and in the `_headers` content security policy together. CI enforces this.
 15. Libraries and fonts are served from `vendor/` with recorded checksums. Upgrading one means a new versioned folder and new checksums.
+16. Model fields are added only in `scripts/models/fields.py`; the browser reads their settings from each run's manifest. A new field ships with its encoding range checked against real extremes.
 
 ## D. Data guardrails
 

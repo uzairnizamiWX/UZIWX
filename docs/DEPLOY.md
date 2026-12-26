@@ -8,8 +8,8 @@ Target setup: code on GitHub, site on Cloudflare Pages, model data on Cloudflare
 |---|---|---|
 | Live map, model viewer, point report | Everyone | `/` (site root) |
 | Lab: exposure upload, 30-year archive, compare mode | Invited emails only | `/lab/` |
-| Public model and climate data | Everyone (cached, rate-limited) | `data.<your-domain>` (R2) |
-| Lab-only data | Invited emails only | `data.<your-domain>/lab/` (R2, behind Access) |
+| Public model data | Everyone (cached) | `/data/models/` (R2 through a Pages Function) |
+| Lab-only data | Invited emails only | `/lab/data/` (R2, behind Access) |
 
 Rule: lab code and lab data live only under `/lab/` paths. Nothing in the public pages may load or link lab data. That is what makes the gate real: Access sits in front of the path, so there is no way around it from the browser.
 
@@ -39,20 +39,24 @@ Scaling: the public part has no user limit (static files on Cloudflare's network
 1. Zero Trust > choose the Free plan.
 2. Settings > Authentication > add "One-time PIN". Also add Google or GitHub sign-in as a backup, since PIN emails are occasionally delayed or filtered.
 3. Access > Applications > Add > Self-hosted.
-   - Domain: `<your-domain>/lab` (and `data.<your-domain>/lab` once R2 is set up).
+   - Domain: `<your-site>/lab` (this also covers `/lab/data/`).
    - Policy: Allow, Include, Emails: the addresses you approve.
 4. To approve someone: add their email to the policy. To remove: delete it. Changes apply within a minute.
 5. Request flow for now: a "Request access" link that opens an email to you. Optional later: a short form protected by Cloudflare Turnstile.
 
-### 5. R2 (needed from v0.3)
-1. R2 > Create bucket `uziwx-data`.
-2. Settings > Custom domains > connect `data.<your-domain>`. Do not enable the public `r2.dev` address.
-3. Create an API token with "Object Read & Write" on this bucket only. Save it in GitHub: Settings > Secrets > Actions as `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ACCOUNT_ID`. Never put these in the site code.
-4. Add `https://data.<your-domain>` to `connect-src` and `img-src` in `_headers` (CI will remind you).
+### 5. R2 for model data (v0.3)
+No domain is needed: a small Cloudflare Pages Function (`functions/data/models/`) serves the bucket at your site's own address, `/data/models/...`.
+1. R2 > Create bucket named `uziwx-data` (location: automatic). Do not enable public access or the `r2.dev` address.
+2. Connect it to the site: Workers & Pages > your Pages project > Settings > Bindings (or Functions > R2 bucket bindings) > Add > R2 bucket. Variable name `MODELS`, bucket `uziwx-data`. Save, then redeploy (Deployments > ... > Retry deployment).
+3. R2 > Manage API tokens > Create API token: permission "Object Read & Write", applied to the `uziwx-data` bucket only. Copy the Access Key ID, Secret Access Key, and your Account ID (shown on the R2 overview page).
+4. GitHub repository > Settings > Secrets and variables > Actions > New repository secret, three times: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Never put these in any file.
+5. Actions > models-gfs > Run workflow. When it finishes, switch on "GFS sea-level pressure" on the live site.
+
+Before R2 exists, the same workflow still runs: it saves its output as a downloadable artifact (Actions > the run > Artifacts > gfs-output) so you can inspect real GFS frames.
 
 ### 6. Protection rules (Security > WAF, on your domain)
-1. Hotlink rule (custom rule, Block): requests to `data.<your-domain>` whose Referer is not empty and not your site. This stops other sites embedding your data; it does not stop a determined scraper.
-2. Rate limit (the free plan includes one rule): `data.<your-domain>`, more than 600 requests per 10 seconds from one IP, block for 10 seconds. Tune after watching real traffic.
+1. Hotlink rule (custom rule, Block; needs your own domain): requests to `/data/models/*` whose Referer is not empty and not your site. This stops other sites embedding your data; it does not stop a determined scraper.
+2. Rate limit (the free plan includes one rule; needs your own domain): `/data/models/*`, more than 600 requests per 10 seconds from one IP, block for 10 seconds. Tune after watching real traffic.
 3. Cloudflare Web Analytics (cookie-free): turn on for the Pages project to see visitors and page-load times.
 
 ## Checks after each deploy

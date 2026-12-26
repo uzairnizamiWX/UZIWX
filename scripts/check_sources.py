@@ -27,6 +27,8 @@ def load_sources():
 
 def check(src):
     url = src.get("test_url") or src["url"]
+    if not url.startswith("http"):
+        return None  # our own data (e.g. data/models/), checked by the pipeline workflow instead
     if "{" in url and "test_url" not in src:
         return None  # templated URL without a test case
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Origin": "https://example.github.io",

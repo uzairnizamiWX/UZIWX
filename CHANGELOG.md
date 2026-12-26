@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.1 (2026-12-26)
+Redesigned interface: map first, less clutter, room to grow.
+- The left sidebar is replaced by top-bar menus (Radar and satellite, Models, Hazards, History, Exposure), each a dropdown of layers with on/off switches, grouped into sub-sections. Badges show how many layers are on per menu.
+- "On the map" card: only the layers that are on, with transparency, reorder across groups (the list is the drawing order), remove, and their legends. Collapsible; collapsed by default on phones.
+- Alerts (with a warning-count badge), Feed health (with a status pill), Map settings and More are compact buttons on the right.
+- Full-screen panels for features that need room: About, Roadmap, Data sources and credits, and previews of the History explorer and Exposure lab. They open from the menus or by link (#about, #roadmap, #history, #exposure, #credits) and close with Esc.
+- Translucent floating panels, custom icons, toggle switches. On phones, menus scroll horizontally and dropdowns open as bottom sheets.
+- Fix found in testing: a hidden full-screen panel could still block clicks; hidden elements now always stay hidden.
+
+## 0.3.0 (2026-12-26)
+v0.3 step 1: our own GFS processing, starting with sea-level pressure.
+- scripts/models: field registry (fields.py), GFS fetcher (gfs.py) and grid encoding (encode.py). Picks the newest complete 00z or 12z run, downloads only the needed bytes via NOAA's .idx files, cuts out North America (10 to 75 N, 170 to 50 W), reprojects rows to Web Mercator and writes value-encoded PNGs plus a manifest. Keeps the latest two runs and archives every analysis (hour 0).
+- .github/workflows/models-gfs.yml: runs at 05:40 and 17:40 UTC. Publishes to R2 when the secrets exist, otherwise saves the output as a downloadable artifact.
+- functions/data/models: Cloudflare Pages Function serving R2 at /data/models on the site's own address (no domain needed), with edge caching.
+- js/models.js: decodes values in the browser, colours them, draws isobars every 4 hPa with labels, finds H and L centres, and shows the value under the cursor.
+- New layer "GFS sea-level pressure (isobars, H/L)". The timeline extends to 7 days in 3-hourly steps while a model layer is on.
+- Fix found in testing: the security policy blocked MapLibre's local image data; connect-src now allows data: and blob:.
+- CI: model maths unit tests, and an end-to-end pipeline test on synthetic GRIB2 data (checks the low lands where it was placed).
+- Settings: 7-day forecasts, 00z and 12z runs only.
+
 ## 0.2.6 (2026-12-26)
 First live deployment on Cloudflare Pages.
 - Canadian precipitation type restored to GDPS_15km_PrecipType-Significant1h (from ECCC documentation). The GDPS.DIAG_NW_PT1H name introduced in 0.2.1 does not exist on the live server.

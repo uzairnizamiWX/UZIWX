@@ -2,11 +2,12 @@
 
 North America weather and catastrophe desk. A personal, non-commercial site that puts live hazards, radar and 30 years of climate on one map. An insurance and loss overlay comes next (phase 2).
 
-Version 0.2.4 (layer system on MapLibre GL, hardened for Cloudflare Pages).
+Version 0.3.1 (redesigned map-first interface; GFS sea-level pressure from our own pipeline).
 
 ## What it does today
 
-- Layer panel in four groups (live observations, forecast models, hazards, historical) with opacity, reordering and status badges.
+- Top-bar menus (Radar and satellite, Models, Hazards, History, Exposure) and an "On the map" card with transparency, reordering, remove and legends.
+- Full-screen panels for About, Roadmap, credits, and upcoming History and Exposure tools.
 - One timeline from 3 h ago to 18 h ahead that drives every timed layer, with play and arrow-key stepping.
 - Radar: NEXRAD (archive at any 5-minute time), ECCC North America rain and snow, MRMS 24 h rainfall.
 - Satellite: GOES-East/West natural colour and night IR, GOES-East IR and water vapour.

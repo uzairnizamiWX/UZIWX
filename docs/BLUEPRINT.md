@@ -34,11 +34,11 @@ Rule of thumb for where a feed goes:
 
 ## 3. Roadmap
 
-Status: v0.1 base and v0.2 layer system shipped. v0.3 is next.
+Status: v0.1 base and v0.2 layer system shipped and live on Cloudflare Pages. v0.3 in progress: step 1 (GFS sea-level pressure) built.
 
 ### v0.3 specification (agreed 2026-12-13)
 
-Models: GFS 0.25° and ECMWF IFS 0.1° (open data, CC BY 4.0). AIFS later, noting it lacks gusts, MUCAPE and precip type.
+Models: GFS 0.25° and ECMWF IFS 0.1° (open data, CC BY 4.0), 7 days ahead; GFS 00z and 12z runs only. AIFS later, noting it lacks gusts, MUCAPE and precip type.
 
 Starter fields (all exist in both models, so compare mode works from day one):
 1. Mean sea-level pressure (IFS msl)

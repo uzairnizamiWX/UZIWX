@@ -30,7 +30,7 @@
   var order = readPref("order2", null);
   if (order) order = order.filter(function (id) { return DEF[id]; });
   if (!order || order.length !== CAT.layers.length || order.some(function (id) { return !DEF[id]; })) {
-    order = ["nws_alerts", "eccc_alerts", "quakes", "spc", "nhc", "wwa", "lightning", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
+    order = ["nws_alerts", "eccc_alerts", "quakes", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
       "mrms_p24", "gdps_ptype", "gdps_tt", "goes_ir13", "goes_wv09", "goes_e_ir", "goes_w_ir", "goes_e_nc", "goes_w_nc"];
     CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
   }
@@ -59,6 +59,9 @@
       return '<li title="' + esc(s.owner + " · " + s.license) + '"><span class="dot ' + cls + '"></span><span>' + esc(s.name) +
         '</span><span class="ms">' + esc(h.info) + "</span></li>";
     }).join("");
+    var bad = Object.keys(state.health).filter(function (k) { return state.health[k].status === "bad"; }).length;
+    $("statusDot").className = "dot " + (bad ? "bad" : "ok");
+    $("statusText").textContent = bad ? bad + " issue" + (bad > 1 ? "s" : "") : "Feeds ok";
   }
   function getJSON(id, url, timeoutMs) {
     var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -93,6 +96,8 @@
     attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  // Start the credits box collapsed (it opens expanded on wide screens and sits under the timeline).
+  map.once("load", function () { var a = document.querySelector(".maplibregl-ctrl-attrib"); if (a) a.classList.remove("maplibregl-compact-show"); });
   // If a base style cannot load within 10 s (at start or after switching), fall back to NASA imagery
   // so the weather layers still work. Health panel shows it.
   var baseTimer = null, usingFallback = false;
@@ -130,6 +135,7 @@
     anchor = sym ? sym.id : undefined;
     try { map.setProjection({ type: state.globe ? "globe" : "mercator" }); } catch (e) { /* older engines */ }
     addVectorLayers();
+    addGriddedLayers();
     applyAll();
   });
   // Tile health is judged per layer on the share of failed tiles, not on a single miss.
@@ -165,13 +171,26 @@
   }
 
   // ---------- time ----------
+  function anyGridOn() { return CAT.layers.some(function (l) { return l.gridded && l._on; }); }
+  // Timeline: 3 h ago to 18 h ahead; extended to 7 days in 3-hourly steps when a model layer is on.
   function buildFrames() {
     var now = Date.now(), f = [], base = U.floorTo(now, 10);
     for (var m = -180; m <= 0; m += 10) f.push(m === 0 ? now : base + m * 60000);
     var h0 = U.floorTo(now, 60);
     for (var h = 1; h <= 18; h++) f.push(h0 + h * 3600000);
+    if (anyGridOn()) {
+      var s3 = U.floorTo(now, 180);
+      for (var k = 1; s3 + k * 10800000 <= now + 168 * 3600000; k++) { var t3 = s3 + k * 10800000; if (t3 > f[f.length - 1]) f.push(t3); }
+    }
     state.frames = f; state.nowIdx = 18;
     $("tSlider").max = f.length - 1;
+    $("tEnd").textContent = anyGridOn() ? "+7 d" : "+18 h";
+  }
+  function rebuildFramesKeepTime() {
+    var t = curT(); buildFrames();
+    var best = 0, bd = Infinity;
+    state.frames.forEach(function (x, i) { var d = Math.abs(x - t); if (d < bd) { bd = d; best = i; } });
+    state.idx = best; renderTime();
   }
   function curT() { return state.frames[state.idx]; }
   function ctxFor(def, t) {
@@ -312,7 +331,10 @@
     });
   }
   function setVectorData(id, fc) { state.data[id] = fc; var s = map.getSource(id); if (s) s.setData(fc); }
-  function mapIds(def) { return def.vector ? VEC[def.id].map(function (v) { return v.id; }) : rids(def.id); }
+  function mapIds(def) {
+    if (def.gridded) return [def.id + "_img", def.id + "_iso", def.id + "_isolab", def.id + "_hl"];
+    return def.vector ? VEC[def.id].map(function (v) { return v.id; }) : rids(def.id);
+  }
 
   // ---------- apply state to map ----------
   function applyOrder() {
@@ -323,6 +345,7 @@
   }
   function applyLayer(def) {
     if (!styleReady) return;
+    if (def.gridded) { applyGridded(def); renderStatus(def.id); return; }
     if (def.vector) {
       VEC[def.id].forEach(function (v) {
         if (!map.getLayer(v.id)) return;
@@ -392,6 +415,83 @@
     }).then(function () { applyLayer(def); applyOrder(); renderTime(); });
   }
 
+  // ---------- gridded model layers (our own GFS/ECMWF processing, see js/models.js) ----------
+  var BLANK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  var EMPTY = { type: "FeatureCollection", features: [] };
+  state.grid = {};
+  function addGriddedLayers() {
+    var glyphs = !!map.getStyle().glyphs;
+    CAT.layers.forEach(function (def) {
+      if (!def.gridded) return;
+      var id = def.id;
+      map.addSource(id + "_gsrc", { type: "image", url: BLANK, coordinates: [[-170, 75], [-50, 75], [-50, 10], [-170, 10]] });
+      map.addSource(id + "_gvec", { type: "geojson", data: EMPTY, attribution: SRC[def.src] ? SRC[def.src].attribution : "" });
+      map.addSource(id + "_gpts", { type: "geojson", data: EMPTY });
+      map.addLayer({ id: id + "_img", type: "raster", source: id + "_gsrc", layout: { visibility: "none" },
+        paint: { "raster-opacity": def._op, "raster-fade-duration": 0, "raster-resampling": "linear" } }, anchor);
+      map.addLayer({ id: id + "_iso", type: "line", source: id + "_gvec", layout: { visibility: "none" },
+        paint: { "line-color": "#ffffff", "line-opacity": 0.75, "line-width": ["case", ["get", "major"], 1.4, 0.8] } }, anchor);
+      if (glyphs) {
+        map.addLayer({ id: id + "_isolab", type: "symbol", source: id + "_gvec", layout: { visibility: "none",
+          "symbol-placement": "line", "text-field": ["get", "label"], "text-size": 11, "symbol-spacing": 320, "text-font": ["Noto Sans Regular"] },
+          paint: { "text-color": "#ffffff", "text-halo-color": "rgba(11,23,38,0.85)", "text-halo-width": 1.4 } }, anchor);
+        map.addLayer({ id: id + "_hl", type: "symbol", source: id + "_gpts", layout: { visibility: "none",
+          "text-field": ["get", "label"], "text-size": 15, "text-font": ["Noto Sans Bold"], "text-line-height": 1.0, "text-allow-overlap": true },
+          paint: { "text-color": ["case", ["==", ["get", "kind"], "L"], "#ff5a5f", "#4fb3e8"], "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.6 } }, anchor);
+      }
+      var g = state.grid[id]; if (g && g.url) { try { map.getSource(id + "_gsrc").updateImage({ url: g.url, coordinates: g.corners }); map.getSource(id + "_gvec").setData(g.vec.lines); map.getSource(id + "_gpts").setData(g.vec.points); } catch (e) { /* ignore */ } }
+    });
+  }
+  function setGridVisible(def, on) {
+    mapIds(def).forEach(function (mid) { if (map.getLayer(mid)) map.setLayoutProperty(mid, "visibility", on ? "visible" : "none"); });
+  }
+  function applyGridded(def) {
+    var gs = state.grid[def.id] || (state.grid[def.id] = { token: 0 });
+    var my = ++gs.token;
+    if (!def._on) { setGridVisible(def, false); state.lstat[def.id] = null; return; }
+    if (!window.WXModels) { state.lstat[def.id] = { cls: "bad", txt: "model code missing" }; return; }
+    var t = curT();
+    WXModels.manifest(def.gridded.model).then(function (m) {
+      if (my !== gs.token) return;
+      setHealth(def.src, "ok", m.model.toUpperCase() + " " + m.run.slice(8) + "z run");
+      var fh = WXModels.hourFor(m, def.gridded.field, t);
+      if (fh === null) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: "no data at this time" }; renderStatus(def.id); renderTime(); return; }
+      state.lstat[def.id] = { cls: "", txt: "loading +" + fh + " h" }; renderStatus(def.id);
+      return WXModels.frame(m, def.gridded.field, fh).then(function (fr) {
+        if (my !== gs.token || !def._on) return;
+        var g = WXModels.grid(m.domain, fr.w, fr.h);
+        gs.url = WXModels.render(fr, m.fields[def.gridded.field].palette); gs.corners = g.corners;
+        gs.vec = WXModels.vectors(fr, m, def.gridded.field); gs.fr = fr; gs.m = m;
+        map.getSource(def.id + "_gsrc").updateImage({ url: gs.url, coordinates: gs.corners });
+        map.getSource(def.id + "_gvec").setData(gs.vec.lines);
+        map.getSource(def.id + "_gpts").setData(gs.vec.points);
+        setGridVisible(def, true);
+        state.lstat[def.id] = { cls: "", txt: m.model.toUpperCase() + " " + m.run.slice(8) + "z, +" + fh + " h" };
+        renderStatus(def.id); renderTime();
+      });
+    }).catch(function (e) {
+      if (my !== gs.token) return;
+      setGridVisible(def, false);
+      state.lstat[def.id] = { cls: "bad", txt: "no model data yet" }; renderStatus(def.id);
+      setHealth(def.src, "bad", "no model data (" + (e && e.message ? e.message : "error") + ")");
+    });
+  }
+  // Hover readout for model layers
+  var hov = document.createElement("div"); hov.className = "hoverval"; hov.hidden = true; $("map").parentNode.appendChild(hov);
+  map.on("mousemove", function (e) {
+    var bits = [];
+    CAT.layers.forEach(function (def) {
+      var gs = def.gridded && def._on && state.grid[def.id];
+      if (!gs || !gs.fr) return;
+      var v = WXModels.valueAt(gs.fr, gs.m, e.lngLat.lng, e.lngLat.lat);
+      if (v !== null) bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(1) + " " + esc(gs.m.fields[def.gridded.field].units) + "</b>");
+    });
+    if (!bits.length) { hov.hidden = true; return; }
+    hov.innerHTML = bits.join("<br>"); hov.hidden = false;
+    hov.style.left = (e.point.x + 14) + "px"; hov.style.top = (e.point.y + 14) + "px";
+  });
+  map.on("mouseout", function () { hov.hidden = true; });
+
   // ---------- HRRR: find the newest run IEM actually serves ----------
   // IEM's docs give the archived-run syntax but no example; a wrong guess returns 503 for every tile.
   // Try the last few hourly runs with one tile each; if none answer, fall back to IEM's "latest" form.
@@ -418,51 +518,180 @@
   }
 
   // ---------- layer panel ----------
+  // ---------- layer menus (dropdowns) and the "On the map" card ----------
+  function legendImg(l) {
+    return l.legendWms ? '<img class="lg" alt="Legend for ' + esc(l.name) + '" loading="lazy" src="' + esc(U.wmsBase +
+      "?version=1.3.0&service=WMS&request=GetLegendGraphic&sld_version=1.1.0&format=image/png&layer=" + encodeURIComponent(l.wmsLayer) +
+      (l.wmsStyle ? "&style=" + encodeURIComponent(l.wmsStyle) : "")) + '">' : "";
+  }
+  var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "Our own processing": /^GFS/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
   function renderPanel() {
-    var html = CAT.groups.map(function (g) {
-      var rows = order.map(function (id) { return DEF[id]; }).filter(function (l) { return l.group === g.id; });
-      return '<div class="lgroup"><h3>' + esc(g.name) + "</h3>" + (g.soon ? '<p class="soon">' + esc(g.soon) + "</p>" : "") +
-        rows.map(function (l) {
-          var lg = l.legendWms ? '<img class="lg" alt="Legend for ' + esc(l.name) + '" loading="lazy" src="' + esc(U.wmsBase +
-            "?version=1.3.0&service=WMS&request=GetLegendGraphic&sld_version=1.1.0&format=image/png&layer=" + encodeURIComponent(l.wmsLayer) +
-            (l.wmsStyle ? "&style=" + encodeURIComponent(l.wmsStyle) : "")) + '">' : "";
-          return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><div class="top1"><input type="checkbox" id="chk-' + l.id + '"' +
-            (l._on ? " checked" : "") + '><label for="chk-' + l.id + '">' + esc(l.name) + '</label><span class="st" id="st-' + l.id + '"></span></div>' +
-            '<div class="ctl"><input type="range" min="0" max="1" step="0.05" value="' + l._op + '" aria-label="Opacity for ' + esc(l.name) + '" data-op="' + l.id + '">' +
-            '<button type="button" data-mv="up" data-id="' + l.id + '" aria-label="Move up">▲</button><button type="button" data-mv="down" data-id="' + l.id + '" aria-label="Move down">▼</button></div>' +
-            (l._on && l.note ? '<p class="note">' + esc(l.note) + "</p>" : "") + (l._on ? lg : "") + "</div>";
-        }).join("") + "</div>";
-    }).join("");
-    $("layerPanel").innerHTML = html;
+    document.querySelectorAll(".plist[data-group]").forEach(function (box) {
+      var g = box.getAttribute("data-group");
+      var rows = CAT.layers.filter(function (l) { return l.group === g; });
+      var html = "", used = {};
+      var subs = SUB[g] ? Object.keys(SUB[g]) : [null];
+      subs.forEach(function (name) {
+        var part = rows.filter(function (l) { return !used[l.id] && (!name || SUB[g][name].test(l.name)); });
+        if (!part.length) return;
+        part.forEach(function (l) { used[l.id] = true; });
+        if (name && subs.length > 1) html += '<div class="sub">' + esc(name) + "</div>";
+        html += part.map(function (l) {
+          return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(l.name.replace(/^(Radar|Satellite): /, "")) + '</label>' +
+            '<span class="sw"><input type="checkbox" id="chk-' + l.id + '"' + (l._on ? " checked" : "") + ' aria-label="' + esc(l.name) + '"><i></i></span>' +
+            (l.note || state.lstat[l.id] ? '<div class="meta"><span class="st" id="st-' + l.id + '"></span>' + (l.note ? '<span>' + esc(l.note) + "</span>" : "") + "</div>" : '<span class="st" id="st-' + l.id + '" hidden></span>') +
+            "</div>";
+        }).join("");
+      });
+      box.innerHTML = html;
+    });
+    document.querySelectorAll(".cnt[data-cnt]").forEach(function (c) {
+      var g = c.getAttribute("data-cnt"), n = CAT.layers.filter(function (l) { return l.group === g && l._on; }).length;
+      c.textContent = n ? String(n) : "";
+    });
+    renderActive();
     CAT.layers.forEach(function (l) { renderStatus(l.id); });
   }
+  function renderActive() {
+    var on = order.map(function (id) { return DEF[id]; }).filter(function (l) { return l._on; });
+    $("onmap").hidden = !on.length;
+    $("onCount").textContent = on.length ? "(" + on.length + ")" : "";
+    $("activeList").innerHTML = on.map(function (l, i) {
+      return '<li id="act-' + l.id + '"><div class="r1"><span class="nm">' + esc(l.name) + '</span><span class="btns">' +
+        '<button type="button" data-mv="up" data-id="' + l.id + '" aria-label="Move ' + esc(l.name) + ' up"' + (i === 0 ? " disabled" : "") + '><svg><use href="#i-up"/></svg></button>' +
+        '<button type="button" data-mv="down" data-id="' + l.id + '" aria-label="Move ' + esc(l.name) + ' down"' + (i === on.length - 1 ? " disabled" : "") + '><svg><use href="#i-down"/></svg></button>' +
+        '<button type="button" data-off="' + l.id + '" aria-label="Remove ' + esc(l.name) + '"><svg><use href="#i-x"/></svg></button></span></div>' +
+        '<div class="r2"><input type="range" min="0" max="1" step="0.05" value="' + l._op + '" aria-label="Opacity for ' + esc(l.name) + '" data-op="' + l.id + '">' +
+        '<span class="st" id="ast-' + l.id + '"></span></div>' + legendImg(l) + "</li>";
+    }).join("");
+    on.forEach(function (l) { renderStatus(l.id); });
+  }
   function renderStatus(id) {
-    var el = $("st-" + id); if (!el) return;
-    var s = state.lstat[id]; el.className = "st" + (s && s.cls ? " " + s.cls : ""); el.textContent = s ? s.txt : "";
+    var s = state.lstat[id];
+    [$("st-" + id), $("ast-" + id)].forEach(function (el) {
+      if (!el) return;
+      el.className = "st" + (s && s.cls ? " " + s.cls : ""); el.textContent = s ? s.txt : ""; el.hidden = !s;
+    });
     var row = $("row-" + id); if (row) row.classList.toggle("dis", !!(state.probe[id] && state.probe[id].missing));
   }
-  $("layerPanel").addEventListener("change", function (e) {
-    var m = /^chk-(.+)$/.exec(e.target.id); if (!m) return;
-    var def = DEF[m[1]]; def._on = e.target.checked; persistLayers();
+  function setLayerOn(def, on) {
+    def._on = on; persistLayers();
     if (def._on && def.time && (def.time.kind === "wms" || def.wmsLayer === "auto") && !state.probe[def.id]) probe(def);
     if (def._on && def.id === "hrrr_refd" && !U.hrrr) probeHRRR();
+    if (def.gridded) rebuildFramesKeepTime();
     applyLayer(def); applyOrder(); renderPanel(); renderLegend(); renderTime();
+  }
+  document.addEventListener("change", function (e) {
+    var m = /^chk-(.+)$/.exec(e.target.id || ""); if (!m || !DEF[m[1]]) return;
+    setLayerOn(DEF[m[1]], e.target.checked);
   });
-  $("layerPanel").addEventListener("input", function (e) {
+  $("activeList").addEventListener("input", function (e) {
     var id = e.target.getAttribute("data-op"); if (!id) return;
     var def = DEF[id]; def._op = +e.target.value; persistLayers();
     if (def.vector) applyLayer(def);
+    else if (def.gridded) { if (map.getLayer(id + "_img")) map.setPaintProperty(id + "_img", "raster-opacity", def._op); }
     else { var rs = state.rs[id]; if (rs) showOnly(def, rs.front); }
   });
-  $("layerPanel").addEventListener("click", function (e) {
+  $("activeList").addEventListener("click", function (e) {
+    var off = e.target.closest("button[data-off]");
+    if (off) { setLayerOn(DEF[off.getAttribute("data-off")], false); return; }
     var b = e.target.closest("button[data-mv]"); if (!b) return;
-    var id = b.getAttribute("data-id"), g = DEF[id].group;
-    var same = order.filter(function (x) { return DEF[x].group === g; }), i = same.indexOf(id);
-    var j = b.getAttribute("data-mv") === "up" ? i - 1 : i + 1; if (j < 0 || j >= same.length) return;
-    var a = order.indexOf(id), c = order.indexOf(same[j]); order[a] = same[j]; order[c] = id;
-    persistLayers(); applyOrder(); renderPanel();
-    var nb = document.querySelector('#row-' + id + ' button[data-mv="' + b.getAttribute("data-mv") + '"]'); if (nb) nb.focus();
+    // Reorder among the layers that are on, across groups: the list is the drawing order, top first.
+    var id = b.getAttribute("data-id"), on = order.filter(function (x) { return DEF[x]._on; }), i = on.indexOf(id);
+    var j = b.getAttribute("data-mv") === "up" ? i - 1 : i + 1; if (j < 0 || j >= on.length) return;
+    var a = order.indexOf(id), c = order.indexOf(on[j]); order[a] = on[j]; order[c] = id;
+    persistLayers(); applyOrder(); renderActive();
+    var nb = document.querySelector('#act-' + id + ' button[data-mv="' + b.getAttribute("data-mv") + '"]'); if (nb && !nb.disabled) nb.focus();
   });
+  $("onCollapse").addEventListener("click", function () {
+    var c = $("onmap").classList.toggle("collapsed"); this.setAttribute("aria-expanded", String(!c)); savePref("onCollapsed", c);
+  });
+  // Collapsed by default on phones (the card would cover the map); otherwise remember the choice.
+  if (readPref("onCollapsed", window.innerWidth <= 900)) { $("onmap").classList.add("collapsed"); $("onCollapse").setAttribute("aria-expanded", "false"); }
+
+  // ---------- dropdown behaviour: one open at a time, Esc or outside click closes ----------
+  var openPop = null;
+  function closePop() {
+    if (!openPop) return;
+    $("pop-" + openPop).hidden = true;
+    document.querySelectorAll('[data-pop="' + openPop + '"]').forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+    openPop = null;
+  }
+  function togglePop(name, btn) {
+    if (openPop === name) { closePop(); return; }
+    closePop();
+    var p = $("pop-" + name); if (!p) return;
+    p.hidden = false; openPop = name; btn.setAttribute("aria-expanded", "true");
+    if (window.innerWidth > 900) {
+      var r = btn.getBoundingClientRect(), w = p.offsetWidth;
+      var left = p.classList.contains("pop-right") ? r.right - w : r.left;
+      p.style.left = Math.max(8, Math.min(left, window.innerWidth - w - 8)) + "px";
+    } else p.style.left = "";
+  }
+  document.querySelectorAll("[data-pop]").forEach(function (b) {
+    b.addEventListener("click", function (e) { e.stopPropagation(); togglePop(b.getAttribute("data-pop"), b); });
+  });
+  document.addEventListener("click", function (e) {
+    if (openPop && !e.target.closest(".pop") && !e.target.closest("[data-pop]")) closePop();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); else closePop(); } });
+
+  // ---------- full-screen sheets: room for features that need more than a dropdown ----------
+  var SHEETS = {
+    about: function () {
+      return '<h1 id="sheetTitle">About UziWx</h1><p class="lede">A North America weather and catastrophe desk: live hazards, radar and satellite, our own model processing, and 30 years of climate on one map, built to show weather the way a cat analyst reads it.</p>' +
+        '<div class="cards"><div class="card"><h4>Climate context</h4><p>Click any point: the forecast is ranked against 1991 to 2020 ERA5 climatology, with return levels for gusts and rainfall.</p></div>' +
+        '<div class="card"><h4>Hazard and time</h4><p>One timeline drives radar, satellite and model layers, from 3 hours ago to 7 days ahead.</p></div>' +
+        '<div class="card"><h4>Built in the open</h4><p>Public data only, every source credited, and a live health check on every feed.</p></div></div>' +
+        '<h3>Not an official forecast</h3><p class="muted">For decisions that matter, follow your national weather service. This is a personal, non-commercial project.</p>';
+    },
+    roadmap: function () {
+      var r = [["done", "v0.1–0.2", "Live map, radar and satellite with timeline, alerts, point report with climatology"],
+        ["next", "v0.3", "Our own GFS and ECMWF fields: pressure, 500 mb height, gusts, precipitation, precipitable water, MUCAPE; hover values, compare mode, climatology-percentile maps"],
+        ["", "v0.3.x", "Exposure lab: drop in a location file and see hazards against TIV (invite-only)"],
+        ["", "v0.4", "History: tornado, hail and wind reports since 1950, hurricane tracks, wildfire perimeters, radar archive"],
+        ["", "v0.5", "Exposure at scale: 1 to 10 million locations"]];
+      return '<h1 id="sheetTitle">Roadmap</h1><p class="lede">Built in small, tested steps. Each version works on its own.</p><ol class="steps">' +
+        r.map(function (x) { return '<li class="' + x[0] + '"><b>' + esc(x[1]) + "</b><span>" + esc(x[2]) + "</span></li>"; }).join("") + "</ol>";
+    },
+    history: function () {
+      return '<h1 id="sheetTitle">History explorer</h1><p class="lede">Coming in v0.4. Pick a place or draw an area and a date range, and see what has hit it.</p>' +
+        '<div class="cards"><div class="card"><h4>Severe convective</h4><p>Every SPC tornado track, hail and wind report since 1950, filterable by magnitude.</p></div>' +
+        '<div class="card"><h4>Tropical</h4><p>Hurricane tracks from IBTrACS/HURDAT2: every storm within a chosen distance since 1950.</p></div>' +
+        '<div class="card"><h4>Wildfire</h4><p>Interagency fire perimeters.</p></div><div class="card"><h4>Radar archive</h4><p>Any 5-minute NEXRAD mosaic, years back, on the same timeline.</p></div></div>';
+    },
+    exposure: function () {
+      return '<h1 id="sheetTitle">Exposure lab <span class="tag">invite-only</span></h1><p class="lede">Drop in a location file and see live, forecast and historical hazards against it. Your file never leaves your browser.</p>' +
+        '<div class="cards"><div class="card"><h4>Any format</h4><p>CSV, Excel or shapefile; OED and RMS-style headers recognised; TIV split into building, contents and BI on hover.</p></div>' +
+        '<div class="card"><h4>Any size</h4><p>Up to about 1 million locations directly, 10 million and more via Parquet, rolled into hexagons when zoomed out.</p></div>' +
+        '<div class="card"><h4>Live and forecast</h4><p>TIV inside warnings, outlooks and the NHC cone; forecast gust and rain per site with climatology percentiles.</p></div>' +
+        '<div class="card"><h4>History</h4><p>Every tornado, hail report and hurricane passage near each location.</p></div></div>';
+    },
+    credits: function () {
+      var rows = window.WX_SOURCES.sources.filter(function (s) { return s.phase === 1; }).map(function (s) {
+        return "<li><b>" + esc(s.name) + "</b>: " + esc(s.attribution) + ' <span class="muted">(' + esc(s.license) + ")</span></li>";
+      }).join("");
+      return '<h1 id="sheetTitle">Data sources and credits</h1><p class="lede">Every layer comes from public data. Thank you to the agencies and projects that publish it.</p><ul>' + rows + "</ul>";
+    }
+  };
+  var lastFocus = null;
+  function openSheet(name) {
+    if (!SHEETS[name]) return;
+    closePop(); lastFocus = document.activeElement;
+    $("sheetBody").innerHTML = SHEETS[name]();
+    $("sheet").hidden = false; $("sheetClose").focus();
+    if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  }
+  function closeSheet() {
+    $("sheet").hidden = true;
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    if (lastFocus) lastFocus.focus();
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest("[data-sheet]"); if (b) openSheet(b.getAttribute("data-sheet")); });
+  $("sheetClose").addEventListener("click", closeSheet);
+  $("sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+  window.addEventListener("hashchange", function () { var h = location.hash.slice(1); if (SHEETS[h]) openSheet(h); });
+  if (SHEETS[location.hash.slice(1)]) setTimeout(function () { openSheet(location.hash.slice(1)); }, 0);
 
   // base map + globe
   $("baseSeg").innerHTML = CAT.bases.map(function (b) { return '<button type="button" data-base="' + b.id + '"' + (b.id === state.base ? ' class="on"' : "") + ">" + esc(b.name) + "</button>"; }).join("");
@@ -480,6 +709,13 @@
 
   function renderLegend() {
     var parts = [];
+    CAT.layers.forEach(function (l) {
+      if (!l.gridded || !l._on || !window.WXModels) return;
+      var stops = WXModels.PALETTES[l.gridded.palette || "pressure"], lo = stops[0][0], hi = stops[stops.length - 1][0];
+      var grad = stops.map(function (s) { return "rgba(" + s[1] + "," + s[2] + "," + s[3] + "," + Math.max(s[4], 120) / 255 + ") " + ((s[0] - lo) / (hi - lo) * 100).toFixed(0) + "%"; }).join(",");
+      parts.push("<b>" + esc(l.legendTitle || l.name) + "</b><div style='height:10px;border-radius:3px;background:linear-gradient(90deg," + grad + ")'></div>" +
+        "<div style='display:flex;justify-content:space-between'><span>" + lo + "</span><span>" + Math.round((lo + hi) / 2) + "</span><span>" + hi + "</span></div>");
+    });
     if ((DEF.nexrad._on || DEF.hrrr_refd._on)) parts.push("<b>Reflectivity (dBZ)</b>" + [["#04e9e7", "5–20"], ["#01c501", "20–35"], ["#fdf802", "35–45"], ["#fd9500", "45–55"], ["#fd0000", "55–65"], ["#f800fd", "65+"]]
       .map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join(""));
     if (DEF.spc._on) parts.push("<b style='margin-top:8px'>SPC day 1 risk</b>" + Object.keys(SPC_COLORS).map(function (k) { return "<div><i style='background:" + SPC_COLORS[k] + "'></i>" + k + "</div>"; }).join(""));
@@ -576,7 +812,7 @@
       return;
     }
     $("alertList").innerHTML = list.map(function (a) {
-      return '<li data-ev="' + esc(a.ctry + "|" + a.ev) + '"><span class="sw" style="background:' + esc(a.col) + '"></span><span>' + esc(a.ev) +
+      return '<li data-ev="' + esc(a.ctry + "|" + a.ev) + '"><span class="sw2" style="background:' + esc(a.col) + '"></span><span>' + esc(a.ev) +
         ' <span class="c">' + esc(a.ctry) + '</span></span><span class="n">' + a.n + "</span></li>";
     }).join("");
   }
@@ -608,6 +844,8 @@
     var watch = us.filter(function (a) { return /Watch$/.test(a.ev); }).length;
     var stats = [["US warnings", warn, warn > 0], ["Tornado warnings", tor, tor > 0], ["US watches", watch, false], ["Canada alerts", state.alerts.CA.length, false]];
     $("topstats").innerHTML = stats.map(function (s) { return '<div class="stat' + (s[2] ? " hot" : "") + '"><b>' + s[1] + "</b><span>" + esc(s[0]) + "</span></div>"; }).join("");
+    var badge = $("alertCount"); badge.textContent = warn > 999 ? "999+" : String(warn); badge.classList.toggle("zero", !warn);
+    $("alertsBtn").title = warn + " US warnings, " + watch + " watches, " + state.alerts.CA.length + " Canada alerts";
   }
 
   // ---------- clicks: popups on hazards, otherwise point report ----------
@@ -816,12 +1054,11 @@
   var ro = new ResizeObserver(function () { drawChart(); }); ro.observe($("point"));
 
   // ---------- units + mobile menu ----------
-  function renderUnitBtn() { $("unitBtn").textContent = state.imp ? "°F · mph · in" : "°C · km/h · mm"; }
+  function renderUnitBtn() { $("unitBtn").textContent = state.imp ? "°F" : "°C"; $("unitBtn").title = state.imp ? "Units: °F, mph, inches (click for metric)" : "Units: °C, km/h, mm (click for imperial)"; }
   $("unitBtn").addEventListener("click", function () { state.imp = !state.imp; savePref("imp", state.imp); renderUnitBtn(); renderPoint(); });
-  $("menuBtn").addEventListener("click", function () { var open = $("side").classList.toggle("open"); this.setAttribute("aria-expanded", open); });
 
   // ---------- boot ----------
-  buildFrames(); state.idx = state.nowIdx;
+  buildFrames(); state.idx = state.nowIdx;   // anyGridOn() already reflects saved layer choices
   renderUnitBtn(); renderHealth(); renderStats(); renderPanel(); renderTime();
   CAT.layers.forEach(function (l) { if (l._on && l.time && (l.time.kind === "wms" || l.wmsLayer === "auto")) probe(l); });
   if (DEF.hrrr_refd._on) probeHRRR();

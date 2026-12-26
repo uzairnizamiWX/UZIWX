@@ -109,6 +109,11 @@
 
     // ---------------- Forecast models ----------------
     {
+      id: "gfs_mslp", group: "model", name: "GFS sea-level pressure (isobars, H/L)", src: "models", on: false, opacity: 0.6,
+      gridded: { model: "gfs", field: "mslp", palette: "pressure" }, legendTitle: "GFS sea-level pressure (hPa)", hoverLabel: "GFS MSLP",
+      note: "Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
       id: "hrrr_refd", group: "model", name: "HRRR simulated radar", src: "iem_tiles", on: false, opacity: 0.75,
       time: { kind: "forecast", step: 60, maxH: 18 }, legend: "dbz",
       url: function (t, c) {
