@@ -27,12 +27,11 @@ import urllib.request
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fields import CYCLES, DOMAIN, FIELDS, HOURS  # noqa: E402
+from fields import ARCHIVE, CYCLES, DOMAIN, FIELDS, HOURS, KEEP_RUNS  # noqa: E402
 import encode  # noqa: E402
 
 SOURCE = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"   # NOAA Open Data on AWS (public, no key)
 UA = "UziWx model pipeline (github.com/YOUR_USER/uziwx)"
-KEEP_RUNS = 2
 
 
 def http(url, rng=None, tries=4):
@@ -207,7 +206,7 @@ def main():
     for fid in fields:
         for fh in ok_hours[fid]:
             store.put(f"{prefix}/{run}/{fid}/f{fh:03d}.png", work / fid / f"f{fh:03d}.png", "image/png", "public, max-age=604800, immutable")
-        if 0 in ok_hours[fid]:  # archive mode: keep every analysis (hour 0)
+        if ARCHIVE and 0 in ok_hours[fid]:  # archive mode (off by default): keep every analysis
             store.put(f"{prefix}/archive/{fid}/{run}.png", work / fid / "f000.png", "image/png", "public, max-age=604800, immutable")
 
     manifest = {
@@ -227,7 +226,7 @@ def main():
     store.put(f"{prefix}/latest.json", json.dumps({"run": run, "manifest": f"{run}/manifest.json"}).encode(),
               "application/json", "public, max-age=300")
 
-    for old in store.runs(prefix)[:-KEEP_RUNS]:  # rolling forecasts: keep the newest two runs
+    for old in store.runs(prefix)[:-KEEP_RUNS]:  # rolling forecasts: keep the newest KEEP_RUNS runs
         print(f"  removing old run {old}")
         store.delete_run(prefix, old)
     print(f"done in {time.time() - t0:.0f} s: " + ", ".join(f"{k} {len(v)} frames" for k, v in ok_hours.items()))

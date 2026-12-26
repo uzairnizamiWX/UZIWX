@@ -29,3 +29,11 @@ DOMAIN = {"lat_min": 10.0, "lat_max": 75.0, "lon_min": -170.0, "lon_max": -50.0}
 # Forecast hours: 0 to 168 every 3 hours (7 days), cycles 00z and 12z only.
 HOURS = list(range(0, 169, 3))
 CYCLES = (0, 12)
+
+# Storage policy (decided 2026-12-26): forecasts only. Each new run replaces the oldest, so storage
+# stays flat (about 3.5 GB worst case for GFS + ECMWF), well inside R2's free 10 GB.
+# KEEP_RUNS = 4 gives a two-day trend loop (how the last four runs changed).
+# ARCHIVE = True would also keep every run's hour-0 analysis forever (archive mode); about
+# 3 GB a year with ECMWF archived at 0.25 degrees. Switching it on later only archives from that date.
+KEEP_RUNS = 4
+ARCHIVE = False
