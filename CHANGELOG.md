@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 (2026-12-26)
+- Deploy fix: the site runs on Cloudflare Workers (Workers Builds, `npx wrangler deploy`), not Pages, so Pages Functions never ran. Added wrangler.jsonc (Worker "uziwx", static assets, R2 binding MODELS -> uziwx-data), worker.mjs (serves /data/models/* from R2, everything else from static assets) and .assetsignore (keeps scripts, docs, workflows and config off the website).
+- functions/ and _routes.json are no longer used (ignored at deploy).
+- CI runs a worker unit test with a fake bucket.
+
 ## 0.3.2 (2026-12-26)
 - Storage policy: forecasts only. The model archive (every run's hour-0 analysis) is off by default (ARCHIVE = False in scripts/models/fields.py), so R2 storage stays flat at about 3.5 GB worst case and inside the free 10 GB.
 - The latest 4 runs are kept instead of 2, for a two-day trend loop.

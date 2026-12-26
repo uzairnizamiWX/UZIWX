@@ -1,0 +1,18 @@
+// Deploy settings for Cloudflare Workers Builds (deploy command: npx wrangler deploy).
+// The name must match the Worker in the dashboard ("uziwx"). Bindings live here, not in the
+// dashboard: a deploy replaces dashboard-only settings with this file.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "uziwx",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": ["/data/models/*"]
+  },
+  "r2_buckets": [
+    { "binding": "MODELS", "bucket_name": "uziwx-data" }
+  ],
+  "observability": { "enabled": true }
+}
