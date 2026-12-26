@@ -44,3 +44,11 @@ jobs:
           const bad=[...hosts].filter(h=>!ok(h));
           if(bad.length){console.error('Hosts missing from CSP connect-src:',bad);process.exit(1)}
           console.log('CSP covers',hosts.size,'hosts');"
+      - name: Unit tests for model maths
+        run: node scripts/test_models.js
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Model pipeline end to end on synthetic GFS data
+        run: |
+          pip install -q eccodes numpy pillow
+          bash scripts/models/tests/run_pipeline_test.sh
