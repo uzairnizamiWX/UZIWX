@@ -1,0 +1,18 @@
+# Files Wrangler must NOT publish as part of the website (gitignore syntax).
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+scripts/
+docs/
+functions/
+_routes.json
+worker.mjs
+wrangler.jsonc
+data/raw/
+data/models/
+*.py
+*.pyc
+__pycache__/
