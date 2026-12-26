@@ -45,9 +45,9 @@ Scaling: the public part has no user limit (static files on Cloudflare's network
 5. Request flow for now: a "Request access" link that opens an email to you. Optional later: a short form protected by Cloudflare Turnstile.
 
 ### 5. R2 for model data (v0.3)
-No domain is needed: a small Cloudflare Pages Function (`functions/data/models/`) serves the bucket at your site's own address, `/data/models/...`.
+No domain is needed: the Worker (`worker.mjs`) serves the bucket at your site's own address, `/data/models/...`. The site runs as a Cloudflare Worker with static assets (Workers Builds, deploy command `npx wrangler deploy`). Its settings, including the R2 binding `MODELS`, live in `wrangler.jsonc`; a deploy replaces settings made only in the dashboard, so change bindings in that file.
 1. Storage & databases > R2 Object Storage > Overview: complete the checkout for the free plan. Cloudflare usually asks for a payment method; with forecasts-only storage (about 3.5 GB) usage stays inside the free tier. Then Create bucket: name `uziwx-data`, location Automatic, storage class Standard (the free tier covers Standard only). Do not enable public access or the `r2.dev` address.
-2. Connect it to the site: Workers & Pages > your Pages project > Settings > Bindings (or Functions > R2 bucket bindings) > Add > R2 bucket. Variable name `MODELS`, bucket `uziwx-data`. Save, then redeploy (Deployments > ... > Retry deployment).
+2. Connect it to the site: already done in `wrangler.jsonc` (binding `MODELS` -> `uziwx-data`). Upload wrangler.jsonc, worker.mjs and .assetsignore to the repo's top level; Workers Builds deploys automatically. Check: `/data/models/gfs/latest.json` returns a short "Not found" until the first model run.
 3. R2 > Manage API tokens > Create API token: permission "Object Read & Write", applied to the `uziwx-data` bucket only. Copy the Access Key ID, Secret Access Key, and your Account ID (shown on the R2 overview page).
 4. GitHub repository > Settings > Secrets and variables > Actions > New repository secret, three times: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Never put these in any file.
 5. Actions > models-gfs > Run workflow. When it finishes, switch on "GFS sea-level pressure" on the live site.
