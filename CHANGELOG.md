@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6 (2026-12-26)
+First live deployment on Cloudflare Pages.
+- Canadian precipitation type restored to GDPS_15km_PrecipType-Significant1h (from ECCC documentation). The GDPS.DIAG_NW_PT1H name introduced in 0.2.1 does not exist on the live server.
+- Feed health lists every missing WMS layer for a source, not only the last one checked.
+- docs/DEPLOY.md: branch protection without required status checks while uploading through the website; GitHub Pages workflow disabled; uploading files into the repository root.
+
 ## 0.2.5 (2026-12-26)
 - Fix: satellite (and radar) layers from Environment Canada showed nothing on "Now". Images publish 10 to 30 minutes after their timestamp, and the site only accepted a frame within one 10-minute step. The newest image is now used for up to 45 minutes after its time.
 - Status tag on these layers shows the time of the image on screen, for example "image 05:50 UTC".

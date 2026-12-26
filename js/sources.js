@@ -1,6 +1,6 @@
 window.WX_SOURCES = {
   "_comment": "Single source of truth for every external feed. The browser app and scripts/check_sources.py both read this file. Change a feed here, nowhere else. Keep it valid JSON after the '=' sign.",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "sources": [
     {
       "id": "geomet",
@@ -22,7 +22,7 @@ window.WX_SOURCES = {
         "GOES-West_1km_NaturalColor",
         "GOES-West_2km_NightIR",
         "GDPS_15km_AirTemp_2m",
-        "GDPS.DIAG_NW_PT1H"
+        "GDPS_15km_PrecipType-Significant1h"
       ],
       "phase": 1
     },

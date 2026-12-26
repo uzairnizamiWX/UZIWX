@@ -14,6 +14,7 @@
     data: {},          // vector data by layer id
     rs: {},            // raster double-buffer state by layer id
     probe: {},         // WMS probe results by layer id
+    missingBySrc: {},  // WMS layers a server no longer lists, by source
     lstat: {},         // status text by layer id
     frames: [], idx: 0, nowIdx: 0, playing: null
   };
@@ -381,7 +382,11 @@
       }
       state.probe[def.id] = res;
       if (res.missing && window.console) console.warn("[UziWx] WMS layer not listed by server:", def.wmsLayer || "(auto)", "for layer", def.id);
-      setHealth(def.src, res.missing ? "bad" : "ok", res.missing ? "missing: " + (def.wmsLayer || def.id) : "capabilities ok");
+      // One source serves many layers: list every missing layer, not just the last one checked.
+      var miss = state.missingBySrc[def.src] || (state.missingBySrc[def.src] = {});
+      if (res.missing) miss[def.wmsLayer || def.id] = true; else delete miss[def.wmsLayer || def.id];
+      var names = Object.keys(miss);
+      setHealth(def.src, names.length ? "bad" : "ok", names.length ? "missing: " + names.join(", ") : "capabilities ok");
     }).catch(function () {
       state.probe[def.id] = { failed: true };   // browser blocked the read: fall back to latest-only
     }).then(function () { applyLayer(def); applyOrder(); renderTime(); });

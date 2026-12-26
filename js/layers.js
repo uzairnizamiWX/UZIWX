@@ -130,8 +130,8 @@
     },
     {
       id: "gdps_ptype", group: "model", name: "Canadian GDPS precipitation type", src: "geomet", on: false, opacity: 0.75,
-      time: { kind: "wms" }, wmsLayer: "GDPS.DIAG_NW_PT1H", wmsStyle: "SIGPRECIPITATIONTYPE", legendWms: true,
-      url: function (t, c) { return wms(GEOMET, "GDPS.DIAG_NW_PT1H", c.wmsTime ? "&time=" + c.wmsTime : "", "SIGPRECIPITATIONTYPE"); }
+      time: { kind: "wms" }, wmsLayer: "GDPS_15km_PrecipType-Significant1h", legendWms: true,
+      url: function (t, c) { return wms(GEOMET, "GDPS_15km_PrecipType-Significant1h", c.wmsTime ? "&time=" + c.wmsTime : ""); }
     },
 
     // ---------------- Hazards and outlooks ----------------

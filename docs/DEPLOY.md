@@ -18,10 +18,11 @@ Scaling: the public part has no user limit (static files on Cloudflare's network
 ## One-time setup
 
 ### 1. GitHub
-1. Create a repository (public is fine; it gives unlimited Actions minutes) and push this folder to `main`.
+1. Create a repository (public is fine; it gives unlimited Actions minutes). Upload the *contents* of the project folder to the top level of the repository, not the folder itself. Browsers skip folders starting with a dot when dragging, so create `.github/workflows/ci.yml` with Add file > Create new file, then upload the other workflow files into that folder.
 2. Turn on two-factor authentication for your GitHub account.
-3. Settings > Branches > add a rule for `main`: require the `ci` check to pass before merging.
-4. Replace `YOUR_USER` and `YOUR_EMAIL` in `scripts/check_sources.py` and `scripts/phase2/*.py`.
+3. Settings > Rules > Rulesets > new branch ruleset on the default branch: Restrict deletions and Block force pushes. Leave "Require status checks" off while you upload through the website (it would block direct uploads); after each upload, check the Actions tab for a green ci tick.
+4. Disable the `deploy` workflow (Actions > deploy > ... > Disable workflow) since Cloudflare hosts the site.
+5. Replace `YOUR_USER` and `YOUR_EMAIL` in `scripts/check_sources.py` and `scripts/phase2/*.py`.
 
 ### 2. Cloudflare account
 1. Sign up (free) and turn on two-factor authentication.
