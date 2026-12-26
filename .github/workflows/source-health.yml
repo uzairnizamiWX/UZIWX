@@ -1,0 +1,30 @@
+# Daily check that every feed still answers with the shape the site expects.
+# On failure it opens (or comments on) one issue, so provider changes reach you
+# before visitors notice.
+name: source-health
+on:
+  schedule:
+    - cron: "17 11 * * *"   # 06:17 New York (EST)
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - id: run
+        run: python scripts/check_sources.py
+        continue-on-error: true
+      - if: steps.run.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --label feed-down --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file data/derived/source_health.md
+          else gh label create feed-down --color B60205 2>/dev/null || true
+               gh issue create --title "Feed health check failed" --label feed-down --body-file data/derived/source_health.md; fi
+          exit 1
