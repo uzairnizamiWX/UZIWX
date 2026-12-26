@@ -52,14 +52,14 @@ Second batch (derived, not downloaded): deep-layer shear, snowfall, ice accretio
 
 Pipeline: GitHub Action per model run, subset to North America (10 to 75 N, 170 to 50 W), write value-encoded PNGs (values stored, not colours), upload to Cloudflare R2. The browser colours them in WebGL, so hover readouts, custom palettes and animation all work client-side.
 
-Storage plan (R2 free tier: 10 GB, 1M writes and 10M reads a month, free egress):
-- Rolling forecasts: latest two runs per model, under 1 GB.
-- Archive: hour-0 analyses only, a few MB a day, about 1 to 2 GB a year.
-- Sizes are estimates; measure on the first real runs and update this section.
+Storage plan (decided 2026-12-26): forecasts only, within R2's free tier (10 GB, 1M writes and 10M reads a month, free egress).
+- Rolling forecasts: latest 4 runs per model (two-day trend loop). Worst case about 0.5 GB GFS + 3 GB ECMWF, flat.
+- No model archive (ARCHIVE = False). Past events are covered by the radar archive, v0.4 history layers and ERA5. If archive mode is wanted later: switch ARCHIVE on and archive ECMWF at 0.25 degrees (about 3 GB a year in total), plus an R2 age rule.
+- One-off: climatology-percentile tables (0.3 to 1.6 GB) and history layers (about 0.3 GB).
 
 Climatology-percentile view (in v0.3 scope): colour any field as its percentile against ERA5 1991 to 2020 for that location and time of year. Needs a precomputed percentile lookup per field, per grid cell, per calendar window; build once, store in R2.
 
-Compare mode, trend loop (same valid time across runs) and archive mode follow PolarWx's model viewer.
+Compare mode and trend loop (same valid time across the last 4 runs) follow PolarWx's model viewer. Archive mode is deferred (no model archive).
 
 ### Direction and access (agreed 2026-12-26)
 
