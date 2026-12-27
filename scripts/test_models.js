@@ -20,7 +20,15 @@ assert(Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-6, "ring is close
 // extrema: the cone peak is an H
 const e = M.extrema(vals, w, h, 4, 2);
 assert(e.some(p => p.type === "H" && p.x === 10 && p.y === 10));
-// palette interpolation
-const col = M.colourAt(M.PALETTES.pressure, 1013);
-assert(col && col[4] <= 30, "1013 hPa nearly transparent");
+// stepped palettes: bins, clear below the first edge unless clampLow
+const P = M.PALETTES;
+assert.strictEqual(M.colourAt(P.qpf, 0.005), null, "trace precip is clear");
+assert.deepStrictEqual(M.colourAt(P.qpf, 1.2), P.qpf.stops[5], "1.2 in falls in the 1 to 1.5 bin");
+assert.deepStrictEqual(M.colourAt(P.qpf, 99), P.qpf.stops[P.qpf.stops.length - 1], "top bin above the scale");
+assert(M.colourAt(P.pressure, 900), "pressure clamps low");
+assert(M.colourAt(P.pressure, 1012)[4] <= 40, "near-normal pressure nearly clear");
+for (const [name, pal] of Object.entries(P)) {
+  assert(pal.step && pal.stops.length >= 8, name + " has bins");
+  for (let i = 1; i < pal.stops.length; i++) assert(pal.stops[i][0] > pal.stops[i - 1][0], name + " edges increase");
+}
 console.log("models.js: all tests passed");
