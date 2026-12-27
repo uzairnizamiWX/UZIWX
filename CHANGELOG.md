@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4 (2026-12-27)
+- models-gfs: the manual-run box is now "Forecast length in hours" (default 168), not a list of hours. Typing 168 in the old box published only the +168 h frame, so the map showed "no data at this time".
+- The pipeline refuses to publish a run without hour 0 and at least two frames.
+
 ## 0.3.3 (2026-12-26)
 - Deploy fix: the site runs on Cloudflare Workers (Workers Builds, `npx wrangler deploy`), not Pages, so Pages Functions never ran. Added wrangler.jsonc (Worker "uziwx", static assets, R2 binding MODELS -> uziwx-data), worker.mjs (serves /data/models/* from R2, everything else from static assets) and .assetsignore (keeps scripts, docs, workflows and config off the website).
 - functions/ and _routes.json are no longer used (ignored at deploy).
