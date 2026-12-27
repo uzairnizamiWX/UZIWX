@@ -8,6 +8,7 @@ python3 scripts/models/tests/range_server.py "$T/src" "$PORT" & SRV=$!
 trap 'kill $SRV' EXIT
 sleep 1
 python3 scripts/models/gfs.py --source "http://localhost:$PORT" --cycle 2026010100 --hours 0,3,6,9,12 --out "local:$T/out"
+# (all fields by default: mslp, z500, gust, apcp, pwat, mucape)
 python3 - "$T/out" <<'PY'
 import json, math, sys
 sys.path.insert(0, "scripts/models")
@@ -21,5 +22,15 @@ y0, y1 = encode.merc_y(d["lat_max"]), encode.merc_y(d["lat_min"]); y = y0 + (y1 
 lat = math.degrees(2 * math.atan(math.exp(y)) - math.pi / 2)
 assert abs(lat - 45) < 0.6 and abs(lon + 102) < 0.6, (lat, lon)
 assert f["hours"] == [0, 3, 6, 9, 12] and json.load(open(root + "/latest.json"))["run"] == "2026010100"
-print(f"pipeline test passed: low at {lat:.2f}N {lon:.2f}E as expected")
+assert set(m["fields"]) == {"mslp", "z500", "gust", "apcp", "pwat", "mucape"}, list(m["fields"])
+# precipitation: buckets 0-3,0-6,6-9,6-12 chained into a running total; 12 mm at f012 inside the box
+a = m["fields"]["apcp"]; assert a["hours"] == [0, 3, 6, 9, 12], a["hours"]
+p12 = encode.decode_png(root + "/2026010100/apcp/f012.png", a["offset"], a["scale"])
+p9 = encode.decode_png(root + "/2026010100/apcp/f009.png", a["offset"], a["scale"])
+p0 = encode.decode_png(root + "/2026010100/apcp/f000.png", a["offset"], a["scale"])
+assert abs(np.nanmax(p12) - 12 / 25.4) < 0.002 and abs(np.nanmax(p9) - 9 / 25.4) < 0.002 and np.nanmax(p0) == 0, (np.nanmax(p12), np.nanmax(p9))
+for fid, want in [("z500", 560), ("gust", 20 * 2.236936), ("pwat", 1.0), ("mucape", 1500)]:
+    q = m["fields"][fid]; v2 = encode.decode_png(root + f"/2026010100/{fid}/f006.png", q["offset"], q["scale"])
+    assert abs(np.nanmedian(v2) - want) < 0.05 * want, (fid, np.nanmedian(v2))
+print(f"pipeline test passed: low at {lat:.2f}N {lon:.2f}E, precip chain 12 mm, all 6 fields")
 PY
