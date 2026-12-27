@@ -164,12 +164,16 @@ def main():
     ap.add_argument("--out", default="local:data/models", help="local:<dir> or r2")
     ap.add_argument("--fields", default=",".join(FIELDS))
     ap.add_argument("--hours", default="", help="comma list; default 0..168 every 3 h")
+    ap.add_argument("--max-hour", type=int, default=None, help="forecast length: hours 0..N every 3 h (ignored if --hours is given)")
     ap.add_argument("--cycle", default="", help="YYYYMMDDHH; default latest complete 00z/12z")
     ap.add_argument("--source", default=SOURCE)
     a = ap.parse_args()
 
     fields = [x for x in a.fields.split(",") if x]
-    hours = [int(x) for x in a.hours.split(",") if x] or HOURS
+    hours = [int(x) for x in a.hours.split(",") if x] or (
+        list(range(0, a.max_hour + 1, 3)) if a.max_hour is not None else HOURS)
+    if len(hours) < 2 or 0 not in hours:
+        sys.exit(f"refusing to publish a run with hours {hours}: need hour 0 and at least two frames")
     for fid in fields:
         if fid not in FIELDS:
             sys.exit(f"unknown field {fid}")
