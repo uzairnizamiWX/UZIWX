@@ -13,7 +13,21 @@ window.WX_SOURCES = {
       "license": "GFS: US public domain",
       "attribution": "Model data: NOAA NCEP GFS",
       "docs": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
-      "note": "Built by .github/workflows/models-gfs.yml; served from R2 at /data/models via functions/data/models.",
+      "note": "Built by .github/workflows/models-gfs.yml; served from R2 at /data/models by worker.mjs.",
+      "phase": 1
+    },
+    {
+      "id": "models_ecmwf",
+      "name": "UziWx model data (ECMWF)",
+      "owner": "UziWx pipeline from ECMWF IFS open data (Google Cloud mirror, fallback data.ecmwf.int)",
+      "region": "NA",
+      "kind": "pipeline",
+      "url": "data/models/ecmwf/",
+      "refresh_sec": 0,
+      "license": "CC BY 4.0, ECMWF open data terms of use",
+      "attribution": "Contains modified ECMWF open data (CC BY 4.0)",
+      "docs": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+      "note": "Built by .github/workflows/models-ecmwf.yml; served from R2 at /data/models/ecmwf by worker.mjs. Modified: cut to North America, units converted, re-gridded.",
       "phase": 1
     },
     {

@@ -525,7 +525,7 @@
       "?version=1.3.0&service=WMS&request=GetLegendGraphic&sld_version=1.1.0&format=image/png&layer=" + encodeURIComponent(l.wmsLayer) +
       (l.wmsStyle ? "&style=" + encodeURIComponent(l.wmsStyle) : "")) + '">' : "";
   }
-  var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "Our own processing": /^GFS/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
+  var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "GFS (NOAA)": /^GFS/, "ECMWF": /^ECMWF/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
   function renderPanel() {
     document.querySelectorAll(".plist[data-group]").forEach(function (box) {
       var g = box.getAttribute("data-group");
@@ -648,7 +648,7 @@
     },
     roadmap: function () {
       var r = [["done", "v0.1–0.2", "Live map, radar and satellite with timeline, alerts, point report with climatology"],
-        ["next", "v0.3", "Our own GFS and ECMWF fields: pressure, 500 mb height, gusts, precipitation, precipitable water, MUCAPE; hover values, compare mode, climatology-percentile maps"],
+        ["now", "v0.3", "Our own GFS and ECMWF fields: pressure, 500 mb height, gusts, precipitation, precipitable water, MUCAPE, with hover values. Next: compare mode, climatology-percentile maps"],
         ["", "v0.3.x", "Exposure lab: drop in a location file and see hazards against TIV (invite-only)"],
         ["", "v0.4", "History: tornado, hail and wind reports since 1950, hurricane tracks, wildfire perimeters, radar archive"],
         ["", "v0.5", "Exposure at scale: 1 to 10 million locations"]];

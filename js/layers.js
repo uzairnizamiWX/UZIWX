@@ -111,32 +111,62 @@
     {
       id: "gfs_mslp", group: "model", name: "GFS sea-level pressure (isobars, H/L)", src: "models", on: false, opacity: 0.6,
       gridded: { model: "gfs", field: "mslp", palette: "pressure" }, legendTitle: "GFS sea-level pressure (hPa)", hoverLabel: "GFS MSLP",
-      note: "Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: ""
     },
     {
       id: "gfs_z500", group: "model", name: "GFS 500 mb height (contours every 6 dam)", src: "models", on: false, opacity: 0.75,
       gridded: { model: "gfs", field: "z500", palette: "height500" }, legendTitle: "GFS 500 mb height (dam)", hoverLabel: "GFS 500 mb",
-      note: "Steering-level pattern: troughs (cold colours) and ridges (warm colours). Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: "Steering-level pattern: troughs (cold colours) and ridges (warm colours)."
     },
     {
       id: "gfs_gust", group: "model", name: "GFS surface wind gust", src: "models", on: false, opacity: 0.85,
       gridded: { model: "gfs", field: "gust", palette: "gust" }, legendTitle: "GFS surface wind gust (mph)", hoverLabel: "GFS gust",
-      note: "Shown from 20 mph. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: "Shown from 20 mph."
     },
     {
       id: "gfs_apcp", group: "model", name: "GFS total precipitation", src: "models", on: false, opacity: 0.9,
       gridded: { model: "gfs", field: "apcp", palette: "qpf" }, legendTitle: "GFS total precipitation since run start (in)", hoverLabel: "GFS precip",
-      note: "Running total from the start of the run (liquid equivalent, so snow shows as melted water). Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: "Running total from the start of the run (liquid equivalent, so snow shows as melted water)."
     },
     {
       id: "gfs_pwat", group: "model", name: "GFS precipitable water", src: "models", on: false, opacity: 0.8,
       gridded: { model: "gfs", field: "pwat", palette: "pwat" }, legendTitle: "GFS precipitable water (in)", hoverLabel: "GFS PWAT",
-      note: "Total water vapour in the column; high values flag heavy-rain and flood setups. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: "Total water vapour in the column; high values flag heavy-rain and flood setups."
     },
     {
       id: "gfs_cape", group: "model", name: "GFS most-unstable CAPE", src: "models", on: false, opacity: 0.85,
       gridded: { model: "gfs", field: "mucape", palette: "cape" }, legendTitle: "GFS most-unstable CAPE (J/kg)", hoverLabel: "GFS MUCAPE",
-      note: "Instability for thunderstorms (parcel from the lowest 255 mb). Shown from 100 J/kg. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+      note: "Instability for thunderstorms (parcel from the lowest 255 mb). Shown from 100 J/kg."
+    },
+    {
+      id: "ec_mslp", group: "model", name: "ECMWF sea-level pressure (isobars, H/L)", src: "models_ecmwf", on: false, opacity: 0.6,
+      gridded: { model: "ecmwf", field: "mslp", palette: "pressure" }, legendTitle: "ECMWF sea-level pressure (hPa)", hoverLabel: "ECMWF MSLP",
+      note: ""
+    },
+    {
+      id: "ec_z500", group: "model", name: "ECMWF 500 mb height (contours every 6 dam)", src: "models_ecmwf", on: false, opacity: 0.75,
+      gridded: { model: "ecmwf", field: "z500", palette: "height500" }, legendTitle: "ECMWF 500 mb height (dam)", hoverLabel: "ECMWF 500 mb",
+      note: ""
+    },
+    {
+      id: "ec_gust", group: "model", name: "ECMWF 10 m wind gust", src: "models_ecmwf", on: false, opacity: 0.85,
+      gridded: { model: "ecmwf", field: "gust", palette: "gust" }, legendTitle: "ECMWF 10 m wind gust, max in previous 3 to 6 h (mph)", hoverLabel: "ECMWF gust",
+      note: "Strongest gust since the previous step (3 or 6 h), so it runs a little higher than GFS's instant gust. None at hour 0."
+    },
+    {
+      id: "ec_apcp", group: "model", name: "ECMWF total precipitation", src: "models_ecmwf", on: false, opacity: 0.9,
+      gridded: { model: "ecmwf", field: "apcp", palette: "qpf" }, legendTitle: "ECMWF total precipitation since run start (in)", hoverLabel: "ECMWF precip",
+      note: ""
+    },
+    {
+      id: "ec_pwat", group: "model", name: "ECMWF precipitable water", src: "models_ecmwf", on: false, opacity: 0.8,
+      gridded: { model: "ecmwf", field: "pwat", palette: "pwat" }, legendTitle: "ECMWF precipitable water (in)", hoverLabel: "ECMWF PWAT",
+      note: ""
+    },
+    {
+      id: "ec_cape", group: "model", name: "ECMWF most-unstable CAPE", src: "models_ecmwf", on: false, opacity: 0.85,
+      gridded: { model: "ecmwf", field: "mucape", palette: "cape" }, legendTitle: "ECMWF most-unstable CAPE (J/kg)", hoverLabel: "ECMWF MUCAPE",
+      note: ""
     },
     {
       id: "hrrr_refd", group: "model", name: "HRRR simulated radar", src: "iem_tiles", on: false, opacity: 0.75,

@@ -163,7 +163,17 @@
     return out;
   }
 
-  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema };
+  // Nearest forecast hour to time t, or null if outside the run. Accepted within half the step
+  // around that hour (90 min for 3-hourly, 3 h where ECMWF goes 6-hourly).
+  function hourFor (m, field, t) {
+    var f = m.fields[field]; if (!f || !f.hours.length) return null;
+    var run = Date.parse(m.run_time), hs = f.hours, best = -1, bd = Infinity;
+    for (var i = 0; i < hs.length; i++) { var d = Math.abs(run + hs[i] * 3600000 - t); if (d < bd) { bd = d; best = i; } }
+    var gap = Math.max(best > 0 ? hs[best] - hs[best - 1] : 3, best < hs.length - 1 ? hs[best + 1] - hs[best] : 3, 3);
+    return bd <= gap * 1800000 ? hs[best] : null;
+  };
+
+  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema, hourFor: hourFor };
 
   // ---------- browser layer controller ----------
   if (typeof window !== "undefined") {
@@ -181,14 +191,6 @@
       return manifests[model];
     };
     api.reload = function (model) { delete manifests[model]; };
-
-    // Nearest forecast hour to time t, or null if outside the run or more than 90 min away.
-    api.hourFor = function (m, field, t) {
-      var f = m.fields[field]; if (!f) return null;
-      var run = Date.parse(m.run_time), best = null, bd = Infinity;
-      f.hours.forEach(function (h) { var d = Math.abs(run + h * 3600000 - t); if (d < bd) { bd = d; best = h; } });
-      return bd <= 90 * 60000 ? best : null;
-    };
 
     api.frame = function (m, field, fh) {
       var k = m.model + "/" + m.run + "/" + (m.generated || "") + "/" + field + "/" + fh;
@@ -212,7 +214,7 @@
     // Colour a frame. Values are upsampled 2x with bilinear interpolation first, so band edges
     // come out smooth instead of stair-stepped grid squares when zoomed in.
     api.render = function (fr, paletteName) {
-      var pal = PALETTES[paletteName] || PALETTES.pressure, K = 2;
+      var pal = PALETTES[paletteName] || PALETTES.pressure, K = fr.w > 800 ? 1 : 2;  // 0.1-degree grids are fine enough already
       var w = fr.w, h = fr.h, W = (w - 1) * K + 1, H = (h - 1) * K + 1, v = fr.vals;
       var c = document.createElement("canvas"); c.width = W; c.height = H;
       var ctx = c.getContext("2d"), img = ctx.createImageData(W, H), d = img.data;
