@@ -38,4 +38,10 @@ assert.strictEqual(M.hourFor(ec, "x", T0 + 2.9 * H), 3);
 assert.strictEqual(M.hourFor(ec, "x", T0 + 153 * H), 150, "6-hourly gap: 153 h uses 150 h");
 assert.strictEqual(M.hourFor(ec, "x", T0 + 160 * H), null, "beyond the last step");
 assert.strictEqual(M.hourFor(ec, "y", T0), null, "missing field");
+// difference palettes: clear near zero, warm for higher, cool for lower, symmetric
+const D = M.PALETTES.diff_mslp;
+assert.strictEqual(M.colourAt(D, 0.5)[4], 0, "tiny difference is clear");
+assert(M.colourAt(D, 5)[1] > M.colourAt(D, 5)[3], "positive is warm");
+assert(M.colourAt(D, -5)[3] > M.colourAt(D, -5)[1], "negative is cool");
+assert(M.colourAt(M.PALETTES.diff_apcp, 1.5)[2] > M.colourAt(M.PALETTES.diff_apcp, 1.5)[1], "more precipitation is green");
 console.log("models.js: all tests passed");
