@@ -50,7 +50,7 @@ jobs:
         run: |
           node --check worker.mjs
           node scripts/test_worker.mjs
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
         run: |
