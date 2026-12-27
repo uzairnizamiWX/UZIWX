@@ -48,7 +48,7 @@
 
 <!-- Dropdown panels (one open at a time) -->
 <div class="pop" id="pop-obs" hidden><div class="phead"><h2>Radar &amp; satellite</h2><p>Live observations. Most layers follow the timeline back 3 hours.</p></div><div class="plist" data-group="obs"></div></div>
-<div class="pop" id="pop-model" hidden><div class="phead"><h2>Models</h2><p>Forecast fields. Turning on a GFS layer extends the timeline to 7 days.</p></div><div class="plist" data-group="model"></div></div>
+<div class="pop" id="pop-model" hidden><div class="phead"><h2>Models</h2><p>Our own processing of NOAA GFS and ECMWF open data: 00z and 12z runs, 7 days ahead. Turning one on extends the timeline to 7 days. Hover the map for values.</p></div><div class="plist" data-group="model"></div></div>
 <div class="pop" id="pop-hazard" hidden><div class="phead"><h2>Hazards</h2><p>Warnings, outlooks and events. Click a shape on the map for details.</p></div><div class="plist" data-group="hazard"></div></div>
 <div class="pop" id="pop-hist" hidden><div class="phead"><h2>History</h2><p>Coming in v0.4: tornado, hail and wind reports since 1950, hurricane tracks, wildfire perimeters and radar archive browsing.</p></div><button type="button" class="wide" data-sheet="history">Preview the History explorer</button></div>
 <div class="pop" id="pop-exposure" hidden><div class="phead"><h2>Exposure <span class="tag">lab</span></h2><p>Drop in a location file and see live, forecast and historical hazards against your TIV. Invite-only lab feature.</p></div><button type="button" class="wide" data-sheet="exposure">What the Exposure lab will do</button></div>
@@ -115,7 +115,7 @@
 </div>
 
 <footer class="foot">
-  NOAA/NWS · SPC · NHC · NCEP GFS · Iowa Environmental Mesonet · nowCOAST · USGS · NASA GIBS · Open-Meteo (ERA5, CC BY 4.0) · Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada · Base map OpenFreeMap © OpenMapTiles © OpenStreetMap contributors · Not an official forecast · <a href="privacy.html">Privacy</a>
+  NOAA/NWS · SPC · NHC · NCEP GFS · Contains modified ECMWF open data (CC BY 4.0) · Iowa Environmental Mesonet · nowCOAST · USGS · NASA GIBS · Open-Meteo (ERA5, CC BY 4.0) · Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada · Base map OpenFreeMap © OpenMapTiles © OpenStreetMap contributors · Not an official forecast · <a href="privacy.html">Privacy</a>
 </footer>
 
 <script src="vendor/maplibre-gl-5.24.1/maplibre-gl.js"></script>

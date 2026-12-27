@@ -1,6 +1,16 @@
 # Changelog
 
+## 0.3.6 (2026-12-27)
+- ECMWF IFS: the same six fields from ECMWF's free open data (CC BY 4.0) at 0.25°, 00z and 12z, 7 days (3-hourly to 144 h, then 6-hourly). New workflow models-ecmwf runs at 08:25 and 20:25 UTC. Data from the Google Cloud mirror, falling back to data.ecmwf.int.
+- ECMWF gust is the strongest gust since the previous step (3 or 6 h); none at hour 0. Precipitation is ECMWF's own running total.
+- The 0.1° tier (published since 20 Oct 2026) is one setting away (ECMWF_RES in fields.py); 0.25° keeps it comparable with GFS and light in the browser.
+- Models menu grouped into GFS (NOAA) and ECMWF; the shared note moved to the menu introduction.
+- Timeline: where ECMWF steps every 6 h, in-between times use the nearest step.
+- Credits: "Contains modified ECMWF open data (CC BY 4.0)" in the footer and the credits list.
+
 ## 0.3.5 (2026-12-27)
+- Fix: re-running the same cycle (e.g. 00z again with more fields) could leave browsers and Cloudflare showing the earlier copy for up to 7 days, because run files are cached as never-changing. Each publish now has its own version tag (?v=), so the newest copy always loads.
+- New runs show up at once: latest.json is no longer cached at Cloudflare's edge (it was held up to 5 minutes).
 - Five more GFS fields: 500 mb height (dam, contours every 6), surface wind gust (mph), total precipitation since run start (in), precipitable water (in) and most-unstable CAPE (J/kg). All six run by default, twice a day.
 - Precipitation: GFS stores rain in buckets (0-3, 0-6, 6-9, 6-12 h ...); the pipeline chains them into a running total, or uses GFS's own 0-to-hour total when a file has one.
 - Stepped colour scales in the style of the model-viewer sites (own colours) for all six fields, with stepped legends. Pressure moved to the same style.
