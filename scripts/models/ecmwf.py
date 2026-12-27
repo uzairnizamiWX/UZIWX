@@ -187,6 +187,10 @@ def main():
     for old in store.runs(prefix)[:-KEEP_RUNS]:
         print(f"  removing old run {old}")
         store.delete_run(prefix, old)
+    # runs.json lists the kept runs (oldest first) for the browser's trend view
+    kept = store.runs(prefix)[-KEEP_RUNS:]
+    store.put(f"{prefix}/runs.json", json.dumps({"runs": [{"run": r, "manifest": f"{r}/manifest.json"} for r in kept]}).encode(),
+              "application/json", "no-cache")
     print(f"done in {time.time() - t0:.0f} s: " + ", ".join(f"{k} {len(v)} frames" for k, v in ok_hours.items()))
 
 
