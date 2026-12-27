@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
       - name: Unit tests for climate math
@@ -50,7 +50,7 @@ jobs:
         run: |
           node --check worker.mjs
           node scripts/test_worker.mjs
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
         run: |
