@@ -114,6 +114,31 @@
       note: "Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
     },
     {
+      id: "gfs_z500", group: "model", name: "GFS 500 mb height (contours every 6 dam)", src: "models", on: false, opacity: 0.75,
+      gridded: { model: "gfs", field: "z500", palette: "height500" }, legendTitle: "GFS 500 mb height (dam)", hoverLabel: "GFS 500 mb",
+      note: "Steering-level pattern: troughs (cold colours) and ridges (warm colours). Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
+      id: "gfs_gust", group: "model", name: "GFS surface wind gust", src: "models", on: false, opacity: 0.85,
+      gridded: { model: "gfs", field: "gust", palette: "gust" }, legendTitle: "GFS surface wind gust (mph)", hoverLabel: "GFS gust",
+      note: "Shown from 20 mph. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
+      id: "gfs_apcp", group: "model", name: "GFS total precipitation", src: "models", on: false, opacity: 0.9,
+      gridded: { model: "gfs", field: "apcp", palette: "qpf" }, legendTitle: "GFS total precipitation since run start (in)", hoverLabel: "GFS precip",
+      note: "Running total from the start of the run (liquid equivalent, so snow shows as melted water). Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
+      id: "gfs_pwat", group: "model", name: "GFS precipitable water", src: "models", on: false, opacity: 0.8,
+      gridded: { model: "gfs", field: "pwat", palette: "pwat" }, legendTitle: "GFS precipitable water (in)", hoverLabel: "GFS PWAT",
+      note: "Total water vapour in the column; high values flag heavy-rain and flood setups. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
+      id: "gfs_cape", group: "model", name: "GFS most-unstable CAPE", src: "models", on: false, opacity: 0.85,
+      gridded: { model: "gfs", field: "mucape", palette: "cape" }, legendTitle: "GFS most-unstable CAPE (J/kg)", hoverLabel: "GFS MUCAPE",
+      note: "Instability for thunderstorms (parcel from the lowest 255 mb). Shown from 100 J/kg. Our own processing of NOAA GFS, 00z and 12z runs, 7 days ahead in 3-hourly steps. Hover the map for values."
+    },
+    {
       id: "hrrr_refd", group: "model", name: "HRRR simulated radar", src: "iem_tiles", on: false, opacity: 0.75,
       time: { kind: "forecast", step: 60, maxH: 18 }, legend: "dbz",
       url: function (t, c) {

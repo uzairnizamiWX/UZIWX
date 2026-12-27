@@ -361,7 +361,7 @@
       var t = curT(), url = urlFor(def, t);
       setRaster(def, url);
       var k = def.time ? def.time.kind : "none";
-      state.lstat[def.id] = !url ? { cls: "na", txt: "no data at this time" }
+      state.lstat[def.id] = !url ? { cls: "na", txt: t > Date.now() + 15 * 60000 && def.group !== "model" ? "observed only, up to now" : "no data at this time" }
         : k === "none" ? { cls: "live", txt: "latest" }
         : k === "forecast" && def.runLabel ? { cls: "", txt: def.runLabel({ now: Date.now() }) }
         : k === "wms" ? wmsStamp(def, t)
@@ -455,7 +455,7 @@
       if (my !== gs.token) return;
       setHealth(def.src, "ok", m.model.toUpperCase() + " " + m.run.slice(8) + "z run");
       var fh = WXModels.hourFor(m, def.gridded.field, t);
-      if (fh === null) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: "no data at this time" }; renderStatus(def.id); renderTime(); return; }
+      if (fh === null) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: t < Date.parse(m.run_time) - 90 * 60000 ? "before this model run" : "no data at this time" }; renderStatus(def.id); renderTime(); return; }
       state.lstat[def.id] = { cls: "", txt: "loading +" + fh + " h" }; renderStatus(def.id);
       return WXModels.frame(m, def.gridded.field, fh).then(function (fr) {
         if (my !== gs.token || !def._on) return;
@@ -484,7 +484,7 @@
       var gs = def.gridded && def._on && state.grid[def.id];
       if (!gs || !gs.fr) return;
       var v = WXModels.valueAt(gs.fr, gs.m, e.lngLat.lng, e.lngLat.lat);
-      if (v !== null) bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(1) + " " + esc(gs.m.fields[def.gridded.field].units) + "</b>");
+      if (v !== null) var fm = gs.m.fields[def.gridded.field]; bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>");
     });
     if (!bits.length) { hov.hidden = true; return; }
     hov.innerHTML = bits.join("<br>"); hov.hidden = false;
@@ -711,7 +711,18 @@
     var parts = [];
     CAT.layers.forEach(function (l) {
       if (!l.gridded || !l._on || !window.WXModels) return;
-      var stops = WXModels.PALETTES[l.gridded.palette || "pressure"], lo = stops[0][0], hi = stops[stops.length - 1][0];
+      var pal = WXModels.PALETTES[l.gridded.palette || "pressure"];
+      if (pal.step) {
+        var bins = pal.stops, every = bins.length > 14 ? 3 : 2;
+        var cells = bins.map(function (s, i) {
+          var txt = s[0] < -1e8 ? "" : String(s[0]).replace(/^0\./, ".");
+          return "<span class='lgbin' title='" + (s[0] < -1e8 ? "below " + bins[1][0] : "from " + s[0]) + "'><i style='background:rgba(" + s[1] + "," + s[2] + "," + s[3] + "," + Math.max(s[4], 150) / 255 + ")'></i>" +
+            "<em>" + (i % every === 0 || i === bins.length - 1 ? txt : "") + "</em></span>";
+        }).join("");
+        parts.push("<b>" + esc(l.legendTitle || l.name) + "</b><div class='lgsteps'>" + cells + "</div>");
+        return;
+      }
+      var stops = pal, lo = stops[0][0], hi = stops[stops.length - 1][0];
       var grad = stops.map(function (s) { return "rgba(" + s[1] + "," + s[2] + "," + s[3] + "," + Math.max(s[4], 120) / 255 + ") " + ((s[0] - lo) / (hi - lo) * 100).toFixed(0) + "%"; }).join(",");
       parts.push("<b>" + esc(l.legendTitle || l.name) + "</b><div style='height:10px;border-radius:3px;background:linear-gradient(90deg," + grad + ")'></div>" +
         "<div style='display:flex;justify-content:space-between'><span>" + lo + "</span><span>" + Math.round((lo + hi) / 2) + "</span><span>" + hi + "</span></div>");

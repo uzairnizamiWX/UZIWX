@@ -6,13 +6,49 @@
 (function (root) {
   "use strict";
 
-  // ---------- palettes: [value, r, g, b, a] stops ----------
+  // ---------- palettes ----------
+  // Stepped scales in the style of the common model-viewer sites (one solid colour per bin), our own colours.
+  // Each bin: [lower edge, r, g, b, a]. Values below the first edge are clear unless clampLow is set.
+  function P(o) { return o; }
   var PALETTES = {
-    pressure: [[960, 88, 28, 140, 200], [980, 54, 84, 196, 190], [996, 92, 156, 220, 150], [1008, 170, 210, 235, 70],
-      [1013, 230, 236, 240, 20], [1018, 250, 214, 160, 70], [1026, 245, 160, 80, 150], [1036, 220, 90, 50, 190], [1050, 150, 30, 30, 210]]
+    pressure: P({ step: true, clampLow: true, units: "hPa", stops: [
+      [-1e9, 96, 34, 150, 175], [960, 112, 52, 176, 170], [968, 86, 78, 200, 165], [976, 62, 112, 214, 160], [984, 70, 150, 226, 150],
+      [992, 112, 184, 236, 135], [1000, 160, 210, 240, 110], [1006, 205, 228, 242, 75], [1010, 235, 238, 240, 35], [1014, 248, 232, 196, 70],
+      [1018, 250, 210, 150, 105], [1022, 246, 180, 104, 130], [1026, 240, 148, 72, 150], [1030, 226, 112, 56, 165], [1036, 204, 76, 50, 175], [1044, 164, 42, 52, 185]] }),
+    height500: P({ step: true, clampLow: true, units: "dam", stops: [
+      [-1e9, 80, 16, 110, 190], [474, 104, 34, 150, 190], [480, 120, 64, 196, 190], [486, 92, 98, 222, 190], [492, 62, 130, 232, 190],
+      [498, 50, 164, 230, 190], [504, 58, 194, 212, 190], [510, 70, 200, 160, 190], [516, 102, 206, 110, 190], [522, 152, 216, 80, 190],
+      [528, 200, 226, 72, 190], [534, 240, 226, 72, 190], [540, 250, 200, 62, 190], [546, 250, 170, 52, 190], [552, 246, 136, 46, 190],
+      [558, 236, 100, 42, 190], [564, 220, 70, 42, 190], [570, 200, 46, 46, 190], [576, 174, 30, 62, 190], [582, 150, 30, 92, 190],
+      [588, 190, 62, 152, 190], [594, 226, 132, 202, 190]] }),
+    gust: P({ step: true, units: "mph", stops: [
+      [20, 186, 218, 238, 150], [25, 140, 194, 234, 175], [30, 82, 160, 226, 195], [35, 42, 120, 200, 205], [40, 60, 180, 92, 210],
+      [45, 150, 210, 62, 215], [50, 250, 230, 62, 220], [55, 250, 182, 42, 220], [60, 240, 122, 32, 225], [70, 220, 42, 32, 225],
+      [80, 160, 20, 42, 230], [90, 202, 52, 172, 230], [100, 150, 42, 202, 230], [120, 240, 202, 255, 235]] }),
+    qpf: P({ step: true, units: "in", stops: [
+      [0.01, 172, 230, 172, 170], [0.1, 104, 200, 104, 195], [0.25, 42, 160, 62, 210], [0.5, 22, 112, 52, 215], [0.75, 252, 238, 82, 215],
+      [1, 250, 200, 42, 220], [1.5, 246, 140, 32, 220], [2, 230, 62, 32, 225], [2.5, 180, 22, 32, 225], [3, 212, 62, 172, 225],
+      [4, 152, 52, 202, 225], [5, 102, 62, 182, 230], [6, 202, 182, 242, 230], [8, 242, 232, 255, 235]] }),
+    pwat: P({ step: true, clampLow: true, units: "in", stops: [
+      [-1e9, 130, 92, 52, 130], [0.25, 168, 126, 76, 145], [0.5, 206, 174, 114, 155], [0.75, 236, 226, 172, 150], [1, 162, 216, 142, 170],
+      [1.25, 72, 182, 92, 185], [1.5, 32, 142, 172, 195], [1.75, 42, 92, 202, 205], [2, 92, 52, 192, 210], [2.25, 172, 42, 172, 215],
+      [2.5, 232, 62, 132, 220], [2.75, 252, 172, 202, 225]] }),
+    cape: P({ step: true, units: "J/kg", stops: [
+      [100, 182, 222, 182, 140], [250, 122, 202, 112, 170], [500, 62, 172, 72, 190], [750, 252, 242, 102, 200], [1000, 250, 212, 62, 210],
+      [1500, 246, 162, 42, 215], [2000, 236, 102, 32, 220], [2500, 216, 42, 32, 225], [3000, 172, 22, 42, 225], [3500, 202, 42, 152, 225],
+      [4000, 162, 42, 202, 230], [5000, 122, 62, 222, 230], [6000, 232, 202, 255, 235]] })
   };
-  function colourAt(stops, v) {
+  // Colour for value v: stepped palettes pick the bin; plain arrays of stops interpolate.
+  function colourAt(pal, v) {
     if (!(v === v)) return null;
+    if (pal && pal.step) {
+      var st = pal.stops;
+      if (v < st[0][0]) return pal.clampLow ? st[0] : null;
+      var lo = 0, hi = st.length - 1;
+      while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (st[mid][0] <= v) lo = mid; else hi = mid - 1; }
+      return st[lo];
+    }
+    var stops = pal;
     if (v <= stops[0][0]) return stops[0];
     for (var i = 1; i < stops.length; i++) {
       if (v <= stops[i][0]) {
@@ -172,13 +208,23 @@
       return p;
     };
 
+    // Colour a frame. Values are upsampled 2x with bilinear interpolation first, so band edges
+    // come out smooth instead of stair-stepped grid squares when zoomed in.
     api.render = function (fr, paletteName) {
-      var stops = PALETTES[paletteName] || PALETTES.pressure;
-      var c = document.createElement("canvas"); c.width = fr.w; c.height = fr.h;
-      var ctx = c.getContext("2d"), img = ctx.createImageData(fr.w, fr.h), d = img.data;
-      for (var i = 0, p = 0; i < fr.vals.length; i++, p += 4) {
-        var col = colourAt(stops, fr.vals[i]);
-        if (col) { d[p] = col[1]; d[p + 1] = col[2]; d[p + 2] = col[3]; d[p + 3] = col[4]; }
+      var pal = PALETTES[paletteName] || PALETTES.pressure, K = 2;
+      var w = fr.w, h = fr.h, W = (w - 1) * K + 1, H = (h - 1) * K + 1, v = fr.vals;
+      var c = document.createElement("canvas"); c.width = W; c.height = H;
+      var ctx = c.getContext("2d"), img = ctx.createImageData(W, H), d = img.data;
+      for (var Y = 0, p = 0; Y < H; Y++) {
+        var y0 = (Y / K) | 0, fy = Y / K - y0, y1 = Math.min(y0 + 1, h - 1);
+        for (var X = 0; X < W; X++, p += 4) {
+          var x0 = (X / K) | 0, fx = X / K - x0, x1 = Math.min(x0 + 1, w - 1);
+          var a = v[y0 * w + x0], b = v[y0 * w + x1], cc = v[y1 * w + x0], dd = v[y1 * w + x1], val;
+          if (a === a && b === b && cc === cc && dd === dd) val = (a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + dd * fx) * fy;
+          else val = fx < 0.5 ? (fy < 0.5 ? a : cc) : (fy < 0.5 ? b : dd);
+          var col = colourAt(pal, val);
+          if (col) { d[p] = col[1]; d[p + 1] = col[2]; d[p + 2] = col[3]; d[p + 3] = col[4]; }
+        }
       }
       ctx.putImageData(img, 0, 0);
       return c.toDataURL("image/png");
