@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       fields: { description: "Fields (comma list)", default: "mslp" }
-      hours:  { description: "Forecast hours (blank = 0 to 168 every 3 h)", default: "" }
+      max_hour: { description: "Forecast length in hours (frames every 3 h from 0). 168 = 7 days", default: "168" }
 permissions:
   contents: read
 concurrency: { group: models-gfs, cancel-in-progress: false }
@@ -29,10 +29,10 @@ jobs:
       - name: Process GFS
         run: |
           FIELDS="${{ github.event.inputs.fields || 'mslp' }}"
-          HOURS="${{ github.event.inputs.hours }}"
+          MAXH="${{ github.event.inputs.max_hour || '168' }}"
           if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
           echo "Output: $OUT"
-          python scripts/models/gfs.py --fields "$FIELDS" ${HOURS:+--hours "$HOURS"} --out "$OUT"
+          python scripts/models/gfs.py --fields "$FIELDS" --max-hour "$MAXH" --out "$OUT"
       - name: Save output for inspection (only when R2 is not set up)
         if: env.R2_ACCESS_KEY_ID == ''
         uses: actions/upload-artifact@v4
