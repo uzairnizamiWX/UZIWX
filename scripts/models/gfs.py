@@ -317,8 +317,8 @@ def main():
     }
     body = json.dumps(manifest, indent=1).encode()
     store.put(f"{prefix}/{run}/manifest.json", body, "application/json", "public, max-age=604800, immutable")
-    store.put(f"{prefix}/latest.json", json.dumps({"run": run, "manifest": f"{run}/manifest.json"}).encode(),
-              "application/json", "public, max-age=300")
+    store.put(f"{prefix}/latest.json", json.dumps({"run": run, "manifest": f"{run}/manifest.json", "generated": manifest["generated"]}).encode(),
+              "application/json", "no-cache")
 
     for old in store.runs(prefix)[:-KEEP_RUNS]:  # rolling forecasts: keep the newest KEEP_RUNS runs
         print(f"  removing old run {old}")
