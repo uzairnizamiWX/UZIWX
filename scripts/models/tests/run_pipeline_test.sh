@@ -32,5 +32,6 @@ assert abs(np.nanmax(p12) - 12 / 25.4) < 0.002 and abs(np.nanmax(p9) - 9 / 25.4)
 for fid, want in [("z500", 560), ("gust", 20 * 2.236936), ("pwat", 1.0), ("mucape", 1500)]:
     q = m["fields"][fid]; v2 = encode.decode_png(root + f"/2026010100/{fid}/f006.png", q["offset"], q["scale"])
     assert abs(np.nanmedian(v2) - want) < 0.05 * want, (fid, np.nanmedian(v2))
+assert [r["run"] for r in json.load(open(root + "/runs.json"))["runs"]] == ["2026010100"]
 print(f"pipeline test passed: low at {lat:.2f}N {lon:.2f}E, precip chain 12 mm, all 6 fields")
 PY

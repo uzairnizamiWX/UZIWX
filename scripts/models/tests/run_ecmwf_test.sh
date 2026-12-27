@@ -29,5 +29,6 @@ for fid, want, fh in [("z500", 560, 6), ("gust", 20 * 2.236936, 6), ("pwat", 1.0
     q = m["fields"][fid]; v2 = encode.decode_png(run + f"/{fid}/f{fh:03d}.png", q["offset"], q["scale"])
     assert abs(np.nanmedian(v2) - want) < 0.05 * want, (fid, np.nanmedian(v2))
 assert json.load(open(root + "/latest.json"))["run"] == "2026010100"
+assert [r["run"] for r in json.load(open(root + "/runs.json"))["runs"]] == ["2026010100"]
 print(f"ECMWF pipeline test passed: low at {lat:.2f}N {lon:.2f}E, longitudes from -180 handled, precip 12 mm, all 6 fields")
 PY
