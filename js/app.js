@@ -454,6 +454,7 @@
     WXModels.manifest(def.gridded.model).then(function (m) {
       if (my !== gs.token) return;
       setHealth(def.src, "ok", m.model.toUpperCase() + " " + m.run.slice(8) + "z run");
+      if (!m.fields[def.gridded.field]) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: "not in the latest run yet" }; renderStatus(def.id); renderTime(); return; }
       var fh = WXModels.hourFor(m, def.gridded.field, t);
       if (fh === null) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: t < Date.parse(m.run_time) - 90 * 60000 ? "before this model run" : "no data at this time" }; renderStatus(def.id); renderTime(); return; }
       state.lstat[def.id] = { cls: "", txt: "loading +" + fh + " h" }; renderStatus(def.id);

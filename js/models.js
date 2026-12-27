@@ -174,7 +174,8 @@
       if (!manifests[model]) {
         manifests[model] = fetch(BASE + model + "/latest.json", { cache: "no-cache" })
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-          .then(function (l) { return fetch(BASE + model + "/" + l.manifest).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); })
+          // ?v= makes each publish a new address, so a re-run of the same cycle is never hidden by a cached copy
+          .then(function (l) { return fetch(BASE + model + "/" + l.manifest + "?v=" + encodeURIComponent(l.generated || l.run)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); })
           .catch(function (e) { delete manifests[model]; throw e; });
       }
       return manifests[model];
@@ -190,10 +191,10 @@
     };
 
     api.frame = function (m, field, fh) {
-      var k = m.model + "/" + m.run + "/" + field + "/" + fh;
+      var k = m.model + "/" + m.run + "/" + (m.generated || "") + "/" + field + "/" + fh;
       if (frames.has(k)) { var hit = frames.get(k); frames.delete(k); frames.set(k, hit); return hit; }
       var f = m.fields[field];
-      var p = fetch(BASE + m.model + "/" + m.run + "/" + field + "/f" + String(fh).padStart(3, "0") + ".png")
+      var p = fetch(BASE + m.model + "/" + m.run + "/" + field + "/f" + String(fh).padStart(3, "0") + ".png?v=" + encodeURIComponent(m.generated || m.run))
         .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
         .then(function (b) { return createImageBitmap(b); })
         .then(function (bmp) {
