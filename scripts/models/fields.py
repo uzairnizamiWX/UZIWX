@@ -19,8 +19,63 @@ FIELDS = {
         "palette": "pressure",
         "contour": {"interval": 4, "base": 1000},
     },
-    # Next in v0.3: z500 (HGT:500 mb), gust (GUST:surface), apcp (APCP:surface),
-    # pwat (PWAT:entire atmosphere (considered as a single layer)), mucape (CAPE:255-0 mb above ground).
+    "z500": {
+        "name": "500 mb geopotential height",
+        "units": "dam",
+        "gfs": {"var": "HGT", "level": "500 mb"},
+        "ecmwf": {"param": "gh", "levelist": 500},
+        "convert": lambda gpm: gpm / 10.0,  # geopotential metres -> decametres
+        "offset": 400.0,
+        "scale": 0.01,                      # 400 to 1055 dam
+        "palette": "height500",
+        "contour": {"interval": 6, "base": 540},
+    },
+    "gust": {
+        "name": "Surface wind gust",
+        "units": "mph",
+        "gfs": {"var": "GUST", "level": "surface"},
+        "ecmwf": {"param": "10fg"},
+        "convert": lambda ms: ms * 2.236936,  # m/s -> mph
+        "offset": 0.0,
+        "scale": 0.01,                        # 0 to 655 mph
+        "palette": "gust",
+        "decimals": 0,
+    },
+    "apcp": {
+        "name": "Total precipitation since run start",
+        "units": "in",
+        # Accumulated field: GFS files hold buckets (0-3, 0-6, 6-9, 6-12 h ...). The pipeline
+        # chains buckets into a running total from hour 0 (see accumulate() in gfs.py).
+        "gfs": {"var": "APCP", "level": "surface", "accum": True},
+        "ecmwf": {"param": "tp"},
+        "convert": lambda kgm2: kgm2 / 25.4,  # kg/m2 = mm -> inches
+        "offset": 0.0,
+        "scale": 0.001,                       # 0 to 65 in
+        "palette": "qpf",
+        "decimals": 2,
+    },
+    "pwat": {
+        "name": "Precipitable water",
+        "units": "in",
+        "gfs": {"var": "PWAT", "level": "entire atmosphere (considered as a single layer)"},
+        "ecmwf": {"param": "tcwv"},
+        "convert": lambda kgm2: kgm2 / 25.4,
+        "offset": 0.0,
+        "scale": 0.0001,                      # 0 to 6.5 in
+        "palette": "pwat",
+        "decimals": 2,
+    },
+    "mucape": {
+        "name": "Most-unstable CAPE (lowest 255 mb parcel)",
+        "units": "J/kg",
+        "gfs": {"var": "CAPE", "level": "255-0 mb above ground"},
+        "ecmwf": {"param": "mucape"},
+        "convert": lambda x: x,
+        "offset": 0.0,
+        "scale": 0.2,                         # 0 to 13,100 J/kg
+        "palette": "cape",
+        "decimals": 0,
+    },
 }
 
 # North America domain (degrees). GFS longitudes run 0..360; -170..-50 is 190..310.

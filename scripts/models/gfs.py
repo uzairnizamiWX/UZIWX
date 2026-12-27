@@ -4,7 +4,7 @@ North America, and write value-encoded PNGs plus a manifest the browser reads.
 
   python scripts/models/gfs.py --out local:data/models            # write into the site folder
   python scripts/models/gfs.py --out r2                            # upload to Cloudflare R2
-  python scripts/models/gfs.py --fields mslp --hours 0,3,6 --out local:/tmp/gfs   # quick test
+  python scripts/models/gfs.py --fields mslp,apcp --hours 0,3,6 --out local:/tmp/gfs   # quick test
 
 Only the bytes for each field are downloaded (HTTP range requests guided by NOAA's .idx files),
 so a 7-day run of one field is about 57 small requests, not 57 full 500 MB files.
@@ -15,7 +15,9 @@ and optionally R2_BUCKET (default uziwx-data). These come from GitHub Secrets; n
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import functools
 import json
+import re
 import os
 import pathlib
 import shutil
@@ -101,17 +103,98 @@ def decode_grib(msg):
     return vals, lats, lons
 
 
+@functools.lru_cache(maxsize=None)
+def get_idx(src, run, fh):
+    """The .idx text for one forecast hour, fetched once and shared by all fields."""
+    cycle = dt.datetime.strptime(run, "%Y%m%d%H")
+    return http(file_url(src, cycle, fh) + ".idx").decode()
+
+
+ACC = re.compile(r"(\d+)-(\d+) (hour|day) acc")
+
+
+def accum_record(idx_text, var, level, fh):
+    """For an accumulated field (APCP), pick the record in this file and return (range, start_h, end_h).
+    Prefers the running total 0-fh if the file has one, else the bucket ending at fh."""
+    lines = [l for l in idx_text.splitlines() if l.strip()]
+    cands = []
+    for i, line in enumerate(lines):
+        p = line.split(":")
+        if len(p) >= 6 and p[3] == var and p[4] == level:
+            m = ACC.search(p[5])
+            if not m:
+                continue
+            k = 24 if m.group(3) == "day" else 1
+            s, e = int(m.group(1)) * k, int(m.group(2)) * k
+            end = int(lines[i + 1].split(":")[1]) - 1 if i + 1 < len(lines) else ""
+            cands.append((f"{int(p[1])}-{end}", s, e))
+    good = [c for c in cands if c[2] == fh]
+    if not good:
+        raise KeyError(f"{var}:{level} ending at {fh} h not in index")
+    return min(good, key=lambda c: c[1])  # earliest start: 0-fh total beats a bucket
+
+
+def fetch_field(src, cycle, f, fh):
+    url = file_url(src, cycle, fh)
+    idx = get_idx(src, f"{cycle:%Y%m%d%H}", fh)
+    g = f["gfs"]
+    if g.get("accum"):
+        rng, s, e = accum_record(idx, g["var"], g["level"], fh)
+    else:
+        rng, s, e = idx_range(idx, g["var"], g["level"]), None, None
+    vals, lats, lons = decode_grib(http(url, rng))
+    sub, slat, slon = encode.subset(vals, lats, lons, DOMAIN)
+    return encode.to_mercator_rows(f["convert"](sub), slat, DOMAIN), (s, e)
+
+
 def process(src, cycle, fid, fh, workdir):
     f = FIELDS[fid]
-    idx = http(file_url(src, cycle, fh) + ".idx").decode()
-    msg = http(file_url(src, cycle, fh), idx_range(idx, f["gfs"]["var"], f["gfs"]["level"]))
-    vals, lats, lons = decode_grib(msg)
-    sub, slat, slon = encode.subset(vals, lats, lons, DOMAIN)
-    merc = encode.to_mercator_rows(f["convert"](sub), slat, DOMAIN)
     out = workdir / fid / f"f{fh:03d}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if f["gfs"].get("accum"):
+        if fh == 0:
+            return fid, fh, None, 0.0, 0.0, 0, (0, 0)   # nothing has accumulated yet
+        merc, win = fetch_field(src, cycle, f, fh)
+        np.save(workdir / fid / f"raw_{win[0]:03d}_{win[1]:03d}.npy", merc.astype(np.float32))
+        return fid, fh, merc.shape, None, None, 0, win
+    merc, _ = fetch_field(src, cycle, f, fh)
     bad = encode.encode_png(merc, f["offset"], f["scale"], out)
-    return fid, fh, merc.shape, float(np.nanmin(merc)), float(np.nanmax(merc)), bad
+    return fid, fh, merc.shape, float(np.nanmin(merc)), float(np.nanmax(merc)), bad, None
+
+
+def chain(windows, fh):
+    """Windows (start, end) that tile 0..fh, using the longest available step each time, or None."""
+    path, p = [], 0
+    while p < fh:
+        nxt = [w for w in windows if w[0] == p and w[1] <= fh]
+        if not nxt:
+            return None
+        w = max(nxt, key=lambda w: w[1])
+        path.append(w)
+        p = w[1]
+    return path
+
+
+def accumulate(fid, hours, shape, workdir):
+    """Turn the saved buckets into running totals from hour 0 and encode them. Returns (lo, hi, missing)."""
+    f = FIELDS[fid]
+    d = workdir / fid
+    raw = {(int(p.stem.split("_")[1]), int(p.stem.split("_")[2])): p for p in d.glob("raw_*.npy")}
+    cache, lo, hi, missing = {}, np.inf, -np.inf, []
+    for fh in sorted(hours):
+        path = chain(list(raw), fh) if fh else []
+        if path is None:
+            missing.append(fh)
+            continue
+        tot = np.zeros(shape, dtype=np.float32)
+        for w in path:
+            if w not in cache:
+                cache[w] = np.load(raw[w])
+            tot += np.nan_to_num(cache[w], nan=0.0)
+        tot = np.maximum(tot, 0)
+        encode.encode_png(tot, f["offset"], f["scale"], d / f"f{fh:03d}.png")
+        lo, hi = min(lo, float(tot.min())), max(hi, float(tot.max()))
+    return lo, hi, missing
 
 
 class LocalStore:
@@ -191,14 +274,21 @@ def main():
         for fu in cf.as_completed(futs):
             fid, fh = futs[fu]
             try:
-                _, _, shape, lo, hi, bad = fu.result()
-                shapes[fid] = shape
-                s = stats.setdefault(fid, [np.inf, -np.inf])
-                s[0], s[1] = min(s[0], lo), max(s[1], hi)
+                _, _, shape, lo, hi, bad, _win = fu.result()
+                if shape is not None:
+                    shapes[fid] = shape
+                if lo is not None:
+                    s = stats.setdefault(fid, [np.inf, -np.inf])
+                    s[0], s[1] = min(s[0], lo), max(s[1], hi)
                 if bad:
                     print(f"  warning: {fid} f{fh:03d} has {bad} out-of-range or missing cells")
             except Exception as e:  # noqa: BLE001
                 failed.append(f"{fid} f{fh:03d}: {e}")
+    for fid in fields:
+        if FIELDS[fid]["gfs"].get("accum") and fid in shapes:
+            lo, hi, miss = accumulate(fid, hours, shapes[fid], work)
+            stats[fid] = [lo, hi]
+            failed += [f"{fid} f{fh:03d}: no bucket chain" for fh in miss if not any(x.startswith(f"{fid} f{fh:03d}") for x in failed)]
     if failed:
         print("FAILED:\n  " + "\n  ".join(failed[:20]))
         if len(failed) > len(hours) * len(fields) // 10:
@@ -221,7 +311,7 @@ def main():
         "fields": {fid: {
             "name": FIELDS[fid]["name"], "units": FIELDS[fid]["units"], "offset": FIELDS[fid]["offset"],
             "scale": FIELDS[fid]["scale"], "nodata": encode.NODATA, "palette": FIELDS[fid]["palette"],
-            "contour": FIELDS[fid].get("contour"), "hours": ok_hours[fid],
+            "contour": FIELDS[fid].get("contour"), "decimals": FIELDS[fid].get("decimals", 1), "hours": ok_hours[fid],
             "width": shapes[fid][1], "height": shapes[fid][0],
             "min": round(stats[fid][0], 2), "max": round(stats[fid][1], 2)} for fid in fields if fid in shapes},
     }
