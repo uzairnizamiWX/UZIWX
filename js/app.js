@@ -77,6 +77,20 @@
       })
       .finally(function () { if (timer) clearTimeout(timer); });
   }
+  // NWS gridpoint forecasts fail now and then (500/503, sometimes a brief 404) and work on a retry.
+  function fetchRetry(url, tries, wait) {
+    wait = wait || 1500;
+    return fetch(url, { headers: { Accept: "application/geo+json, application/json" } }).then(function (r) {
+      if (r.ok) return r.json();
+      if (tries > 1 && (r.status >= 500 || r.status === 404 || r.status === 429)) {
+        return new Promise(function (res) { setTimeout(res, wait); }).then(function () { return fetchRetry(url, tries - 1, wait * 2); });
+      }
+      return null;
+    }, function (e) {
+      if (tries > 1) return new Promise(function (res) { setTimeout(res, wait); }).then(function () { return fetchRetry(url, tries - 1, wait * 2); });
+      throw e;
+    });
+  }
   function schedule(id, fn) {
     fn();
     var sec = SRC[id] && SRC[id].refresh_sec;
@@ -496,26 +510,11 @@
   // ---------- HRRR: find the newest run IEM actually serves ----------
   // IEM's docs give the archived-run syntax but no example; a wrong guess returns 503 for every tile.
   // Try the last few hourly runs with one tile each; if none answer, fall back to IEM's "latest" form.
+  // IEM's archived-run HRRR tiles do not answer (404), so use the latest-run tiles directly.
+  // No probe requests, no console noise. (Kept as a function so callers stay the same.)
   function probeHRRR() {
-    var now = Date.now(), runs = [1, 2, 3, 4, 5].map(function (h) { return U.floorTo(now - h * 3600000, 60); });
-    function tileOk(url) {
-      return fetch(url.replace("{z}/{x}/{y}", "4/3/6"), { cache: "no-store" })
-        .then(function (r) { return r.ok && /image/.test(r.headers.get("content-type") || ""); }).catch(function () { return false; });
-    }
-    (function next(i) {
-      if (i >= runs.length) {
-        U.hrrr = { latest: true };
-        if (window.console) console.warn("[UziWx] No archived HRRR run answered; using IEM latest-run tiles.");
-      } else {
-        tileOk(U.iemC("hrrr::REFD-F0060-" + U.stamp(runs[i]))).then(function (ok) {
-          if (ok) { U.hrrr = { run: runs[i] }; if (window.console) console.info("[UziWx] HRRR run in use:", new Date(runs[i]).toISOString()); finish(); }
-          else next(i + 1);
-        });
-        return;
-      }
-      finish();
-    })(0);
-    function finish() { applyLayer(DEF.hrrr_refd); applyOrder(); renderTime(); }
+    U.hrrr = { latest: true };
+    applyLayer(DEF.hrrr_refd); applyOrder(); renderTime();
   }
 
   // ---------- layer panel ----------
@@ -526,6 +525,12 @@
       (l.wmsStyle ? "&style=" + encodeURIComponent(l.wmsStyle) : "")) + '">' : "";
   }
   var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "GFS (NOAA)": /^GFS/, "ECMWF": /^ECMWF/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
+  // Inside a model section the model name is already the heading: "GFS total precipitation" -> "Total precipitation".
+  function shortName(l, inGroup) {
+    var n = l.name.replace(/^(Radar|Satellite): /, "");
+    if (inGroup) { n = n.replace(/^(GFS|ECMWF|Canadian( GDPS)?) /, ""); n = n.charAt(0).toUpperCase() + n.slice(1); }
+    return n;
+  }
   function renderPanel() {
     document.querySelectorAll(".plist[data-group]").forEach(function (box) {
       var g = box.getAttribute("data-group");
@@ -536,13 +541,18 @@
         var part = rows.filter(function (l) { return !used[l.id] && (!name || SUB[g][name].test(l.name)); });
         if (!part.length) return;
         part.forEach(function (l) { used[l.id] = true; });
-        if (name && subs.length > 1) html += '<div class="sub">' + esc(name) + "</div>";
+        var fold = g === "model" && part.length > 1, key = g + ":" + name;
+        if (fold) {
+          var nOn = part.filter(function (l) { return l._on; }).length, open = state.grpOpen[key] === true;
+          html += '<details class="grp" data-key="' + esc(key) + '"' + (open ? " open" : "") + '><summary><span class="gname">' + esc(name) + '</span>' +
+            '<span class="gmeta">' + part.length + " fields" + (nOn ? ' · <b>' + nOn + " on</b>" : "") + "</span></summary>";
+        } else if (name && subs.length > 1) html += '<div class="sub">' + esc(name) + "</div>";
         html += part.map(function (l) {
-          return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(l.name.replace(/^(Radar|Satellite): /, "")) + '</label>' +
+          return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(shortName(l, fold)) + '</label>' +
             '<span class="sw"><input type="checkbox" id="chk-' + l.id + '"' + (l._on ? " checked" : "") + ' aria-label="' + esc(l.name) + '"><i></i></span>' +
             (l.note || state.lstat[l.id] ? '<div class="meta"><span class="st" id="st-' + l.id + '"></span>' + (l.note ? '<span>' + esc(l.note) + "</span>" : "") + "</div>" : '<span class="st" id="st-' + l.id + '" hidden></span>') +
             "</div>";
-        }).join("");
+        }).join("") + (fold ? "</details>" : "");
       });
       box.innerHTML = html;
     });
@@ -553,6 +563,12 @@
     renderActive();
     CAT.layers.forEach(function (l) { renderStatus(l.id); });
   }
+  state.grpOpen = (function () { try { return JSON.parse(localStorage.getItem("wx.grpOpen") || "{}"); } catch (e) { return {}; } })();
+  document.addEventListener("toggle", function (e) {
+    var d = e.target; if (!d.classList || !d.classList.contains("grp")) return;
+    state.grpOpen[d.getAttribute("data-key")] = d.open;
+    try { localStorage.setItem("wx.grpOpen", JSON.stringify(state.grpOpen)); } catch (err) { /* private mode */ }
+  }, true);
   function renderActive() {
     var on = order.map(function (id) { return DEF[id]; }).filter(function (l) { return l._on; });
     $("onmap").hidden = !on.length;
@@ -910,7 +926,7 @@
     getJSON("nws_points", SRC.nws_points.url.replace("{lat}", lat).replace("{lon}", lon)).then(function (j) {
       var pr = j.properties || {}, rl = pr.relativeLocation && pr.relativeLocation.properties;
       P.nws = { city: pick(rl, ["city"]), st: pick(rl, ["state"]), office: pr.cwa, periods: null }; renderPoint();
-      return pr.forecast ? fetch(pr.forecast).then(function (r) { return r.ok ? r.json() : null; }) : null;
+      return pr.forecast ? fetchRetry(pr.forecast, 3) : null;
     }).then(function (f) {
       if (f && state.point === P && P.nws) { P.nws.periods = (f.properties && f.properties.periods || []).slice(0, 4); renderPoint(); }
     }).catch(function () { if (state.point === P) { P.err.nws = true; setHealth("nws_points", "ok", "no NWS forecast at last point"); renderPoint(); } });
