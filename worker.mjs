@@ -16,7 +16,9 @@ export default {
     const key = "models/" + parts.map(decodeURIComponent).join("/");
 
     const cache = caches.default;
-    const hit = await cache.match(request);
+    const v = url.searchParams.get("v");
+    request = new Request(url.origin + url.pathname + (v ? "?v=" + encodeURIComponent(v) : ""), { method: request.method });
+    const hit = key.endsWith("/latest.json") ? null : await cache.match(request);
     if (hit) return hit;
 
     const obj = await env.MODELS.get(key);
@@ -27,7 +29,9 @@ export default {
     if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=300");
     headers.set("x-content-type-options", "nosniff");
     const res = new Response(request.method === "HEAD" ? null : obj.body, { headers });
-    if (request.method === "GET") ctx.waitUntil(cache.put(request, res.clone()));
+    // Only immutable files (frames, run manifests) are kept in the edge cache. latest.json changes
+    // every run, so it is always read fresh from the bucket and new runs show up at once.
+    if (request.method === "GET" && /immutable/.test(headers.get("cache-control") || "")) ctx.waitUntil(cache.put(request, res.clone()));
     return res;
   },
 };
