@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.7 (2026-12-27)
+- Models menu: GFS, ECMWF and Canadian are collapsible sections (closed by default, remembered), each showing how many fields are on. Names inside a section drop the model prefix.
+- NWS point forecast: retries up to 3 times (1.5 s, then 3 s) when the gridpoint service hiccups.
+- HRRR: no more probing archived runs (IEM never serves them); latest-run tiles are used directly, so no 404s in the console.
+- GitHub Actions: checkout v5 and setup-python v7 (Node 24), clearing the Node 20 warning. Supersedes Dependabot's setup-python PR.
+
 ## 0.3.6 (2026-12-27)
 - ECMWF IFS: the same six fields from ECMWF's free open data (CC BY 4.0) at 0.25°, 00z and 12z, 7 days (3-hourly to 144 h, then 6-hourly). New workflow models-ecmwf runs at 08:25 and 20:25 UTC. Data from the Google Cloud mirror, falling back to data.ecmwf.int.
 - ECMWF gust is the strongest gust since the previous step (3 or 6 h); none at hour 0. Precipitation is ECMWF's own running total.
