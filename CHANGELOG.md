@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.5 (2026-12-27)
+- Five more GFS fields: 500 mb height (dam, contours every 6), surface wind gust (mph), total precipitation since run start (in), precipitable water (in) and most-unstable CAPE (J/kg). All six run by default, twice a day.
+- Precipitation: GFS stores rain in buckets (0-3, 0-6, 6-9, 6-12 h ...); the pipeline chains them into a running total, or uses GFS's own 0-to-hour total when a file has one.
+- Stepped colour scales in the style of the model-viewer sites (own colours) for all six fields, with stepped legends. Pressure moved to the same style.
+- Smoother shading: frames are upsampled 2x before colouring, so band edges no longer look like grid squares.
+- Hover values use each field's own precision (e.g. 1.27 in, 2350 J/kg).
+- Pipeline fetches each hour's index once for all fields. Storage: about 0.1 GB per run, 0.4 GB for the 4 kept runs.
+
 ## 0.3.4 (2026-12-27)
 - models-gfs: the manual-run box is now "Forecast length in hours" (default 168), not a list of hours. Typing 168 in the old box published only the +168 h frame, so the map showed "no data at this time".
 - The pipeline refuses to publish a run without hour 0 and at least two frames.
