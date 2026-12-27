@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UziWx: North America weather and catastrophe desk</title>
 <meta name="description" content="Interactive North American weather map: radar and satellite with a time slider, our own GFS model fields, HRRR and Canadian models, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#07060c">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.1/maplibre-gl.css">
 <link rel="stylesheet" href="css/styles.css">
@@ -27,8 +29,8 @@
 
 <header class="top">
   <a class="brand" href="#" aria-label="UziWx home">
-    <span class="mark" aria-hidden="true"></span>
-    <span><b>UziWx</b><small>Weather and catastrophe desk</small></span>
+    <svg class="logo" viewBox="0 -3 120 80" width="74" height="49" role="img" aria-label="UZI"><text x="60" y="54" text-anchor="middle" font-family="Outfit, Inter, system-ui, sans-serif" font-weight="700" font-size="48" letter-spacing="1" fill="#f1edff">UZI</text><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#07060c" stroke-width="8.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 52.4,56.2 51.7,63.0" fill="none" stroke="#07060c" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="43.4,62.5 47.5,67.9 43.8,70.4 44.3,75.7" fill="none" stroke="#07060c" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#a24bff" stroke-opacity=".35" stroke-width="7.5" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 52.4,56.2 51.7,63.0" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="43.4,62.5 47.5,67.9 43.8,70.4 44.3,75.7" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#b45cff" stroke-width="3.40" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#b45cff" stroke-width="2.89" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#b45cff" stroke-width="2.38" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#fbf5ff" stroke-width="1.43" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#fbf5ff" stroke-width="1.22" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#fbf5ff" stroke-width="1.02" stroke-linejoin="miter" stroke-linecap="round"/></svg>
+    <small class="tagline">Weather and catastrophe desk</small>
   </a>
   <nav class="menus" id="menus" aria-label="Layer menus">
     <button type="button" class="mbtn" data-pop="obs" aria-expanded="false"><svg><use href="#i-radar"/></svg>Radar &amp; satellite<span class="cnt" data-cnt="obs"></span></button>

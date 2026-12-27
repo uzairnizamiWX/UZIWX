@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.8 (2026-12-27)
+- New look, "night strike": UZI logo with a lightning bolt through it, a bolt tab icon (favicon.svg), and an electric-violet accent on near-black panels. Map weather colours unchanged.
+- Compare and trend (Models > Compare): pick a field, then ECMWF minus GFS at the same time, or how the latest GFS or ECMWF run changed from a run 12, 24 or 36 h earlier. Stepped difference colours, clear near zero; hover shows the difference.
+- Pipelines publish runs.json (the kept runs) for the trend view. Trend fills in as runs accumulate (4 kept).
+
 ## 0.3.7 (2026-12-27)
 - Models menu: GFS, ECMWF and Canadian are collapsible sections (closed by default, remembered), each showing how many fields are on. Names inside a section drop the model prefix.
 - NWS point forecast: retries up to 3 times (1.5 s, then 3 s) when the gridpoint service hiccups.
