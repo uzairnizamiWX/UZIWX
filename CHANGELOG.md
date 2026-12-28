@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 (2026-12-28)
+History and climate.
+- History menu (live): SPC storm reports (tornado tracks by EF rating, hail by size, wind by speed) for any year since 1950 and month, with this year's preliminary reports; HURDAT2 hurricane tracks since 1851 (Atlantic) and 1949 (East and Central Pacific), filterable by years, ENSO phase, strength, basin and US landfall; US wildfire perimeters (current or any year since 2000, over 1,000 acres).
+- Climate tab: CPC ENSO alert status and synopsis, RONI, monthly relative and weekly Niño 3.4, official probabilities and strength probabilities, how the forecast has changed (each monthly issue archived), RONI since 1950 (click a year to map its hurricanes), closest analog years with their following hurricane seasons, US hurricane landfall return periods by ENSO phase and coast, and CPC seasonal temperature and precipitation outlook layers.
+- Expert resources page (More menu): Albany forecast links, Climate Reanalyzer, IMERG climatology, xmACIS, ENSO Tracker and more.
+- New workflows: hist-data (monthly full, weekly recent reports) and enso (daily).
+
+## 0.3.11 (2026-12-28)
+- Timeline: tick labels sit at their true positions, so "Now" moves left when the timeline runs to 7 days; a marker shows where now is; day ticks out to +7 d.
+- Cyclone tracks grow with the timeline: drawn up to the selected time, with the rest of the deterministic track as a faint dotted guide; intensity dots appear as time passes.
+- Popups explain and link out: NWS alerts show the description and what to do, with a link to the point forecast and full alert text; ECCC alerts show their text; SPC outlook categories are explained with a link to the day 1 outlook; quakes link to the USGS event page; model tracks link to the NHC storm page or outlook.
+- New: NHC active storms layer (Hazards) with position, intensity, movement and links to the storm page, advisory and discussion (from NHC's CurrentStorms feed, added to the tc-tracks job, now run after each advisory).
+
 ## 0.3.10 (2026-12-27)
 - Cyclone tracks (Models > Tropical): ECMWF deterministic and 50 ensemble members from ECMWF's public tropical cyclone track archive, plus GFS tracker tracks from NHC model guidance (a-decks), for the Atlantic and Pacific basins. Developing lows not yet named are dashed. Dots show intensity (TD to Cat 5); rings show each forecast's position at the selected time. Click for time, wind and pressure.
 - New workflow tc-tracks builds models/tc/latest.json every 6 h.
