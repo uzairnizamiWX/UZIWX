@@ -1,0 +1,29 @@
+# One-off: builds the NOAA Atlas 14 24-hour return-period grids (1 to 100-year) on the model grid
+# and publishes them to R2 at models/climo/atlas14/ (served at /data/models/climo/atlas14/).
+# Run it once from Actions > climo-atlas14 > Run workflow; re-run only if NOAA updates Atlas 14.
+name: climo-atlas14
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  atlas14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow boto3
+      - name: Build return-period grids
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          python scripts/climo/atlas14.py --out "$OUT"
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: atlas14-output, path: out, retention-days: 3 }

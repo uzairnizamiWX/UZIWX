@@ -57,3 +57,5 @@ jobs:
           pip install -q eccodes numpy pillow
           bash scripts/models/tests/run_pipeline_test.sh
           bash scripts/models/tests/run_ecmwf_test.sh
+          bash scripts/climo/test_atlas14.sh
+          python3 scripts/tc/test_tracks.py
