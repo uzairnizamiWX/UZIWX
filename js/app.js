@@ -27,9 +27,20 @@
     l._on = s ? !!s.on : !!l.on;
     l._op = s && typeof s.op === "number" ? s.op : l.opacity;
   });
+  // Shareable views: ?at=lat,lon,zoom&layers=a,b&t=<ISO time>&p=lat,lon (opened point).
+  // The address bar follows the view, so copying it (or "Copy link to this view") shares exactly this map.
+  var LINK = (function () { try { var q = new URLSearchParams(location.search); return { at: q.get("at"), layers: q.get("layers"), t: q.get("t"), p: q.get("p") }; } catch (e) { return {}; } })();
+  if (LINK.layers !== null && LINK.layers !== undefined) {
+    var want = LINK.layers.split(",").filter(Boolean);
+    if (want.some(function (id) { return DEF[id]; })) CAT.layers.forEach(function (l) { l._on = want.indexOf(l.id) >= 0; });
+  }
+  var linkAt = (LINK.at || "").split(",").map(Number);
+  if (!(linkAt.length === 3 && linkAt.every(isFinite) && Math.abs(linkAt[0]) <= 85 && Math.abs(linkAt[1]) <= 180)) linkAt = null;
   var order = readPref("order2", null);
   if (order) order = order.filter(function (id) { return DEF[id]; });
-  if (!order || order.length !== CAT.layers.length || order.some(function (id) { return !DEF[id]; })) {
+  if (order && order.length >= 10) {          // keep the visitor's own order; new layers join at the end
+    CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
+  } else {
     order = ["nhc_storms", "nws_alerts", "eccc_alerts", "quakes", "tc", "hist_spc", "hist_hur", "hist_fire", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
       "mrms_p24", "gdps_ptype", "gdps_tt", "goes_ir13", "goes_wv09", "goes_e_ir", "goes_w_ir", "goes_e_nc", "goes_w_nc"];
     CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
@@ -48,6 +59,7 @@
   function persistLayers() {
     var s = {}; CAT.layers.forEach(function (l) { s[l.id] = { on: l._on, op: l._op }; });
     savePref("layers2", s); savePref("order2", order);
+    if (typeof updateLink === "function") updateLink();
   }
 
   // ---------- feed health ----------
@@ -106,7 +118,7 @@
       layers: [{ id: "bg", type: "background", paint: { "background-color": "#0b1726" } }, { id: "base", type: "raster", source: "base" }] };
   }
   var map = new maplibregl.Map({
-    container: "map", style: baseDef(state.base).style, center: [-97, 45], zoom: 3.2, minZoom: 1.5, maxZoom: 14,
+    container: "map", style: baseDef(state.base).style, center: linkAt ? [linkAt[1], linkAt[0]] : [-97, 45], zoom: linkAt ? Math.min(14, Math.max(1.5, linkAt[2])) : 3.2, minZoom: 1.5, maxZoom: 14,
     attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -151,7 +163,29 @@
     addVectorLayers();
     addGriddedLayers();
     applyAll();
+    if (!linkApplied) {
+      linkApplied = true;
+      var lt = LINK.t ? Date.parse(LINK.t) : NaN;
+      if (isFinite(lt) && lt < Date.now() - 20 * 60000) setTimeout(function () { goArchive(lt, false); }, 0);
+      var lp = (LINK.p || "").split(",").map(Number);
+      if (lp.length === 2 && lp.every(isFinite) && Math.abs(lp[0]) <= 90) setTimeout(function () { openPoint(lp[0], lp[1]); }, 50);
+    }
   });
+  var linkApplied = false, linkTimer = null;
+  function updateLink() {
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(function () {
+      try {
+        var c = map.getCenter(), q = new URLSearchParams();
+        q.set("at", c.lat.toFixed(3) + "," + c.lng.toFixed(3) + "," + map.getZoom().toFixed(2));
+        q.set("layers", CAT.layers.filter(function (l) { return l._on; }).map(function (l) { return l.id; }).join(","));
+        if (state.anchor) q.set("t", new Date(state.anchor).toISOString().slice(0, 16) + "Z");
+        if (state.point && !$("point").hidden) q.set("p", state.point.lat.toFixed(2) + "," + state.point.lon.toFixed(2));
+        history.replaceState(history.state, "", location.pathname + "?" + q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":") + location.hash);
+      } catch (e) { /* old browsers: no shareable address */ }
+    }, 400);
+  }
+  map.on("moveend", updateLink);
   // Tile health is judged per layer on the share of failed tiles, not on a single miss.
   // Every failure is logged to the console with the layer id and the URL, for diagnosis.
   var tileStats = {};
@@ -1329,14 +1363,23 @@
   function setIdx(i) { state.idx = Math.max(0, Math.min(state.frames.length - 1, i)); CAT.layers.forEach(function (l) { if (!l.vector) applyLayer(l); }); if (DEF.tc._on) updateTcNow(); renderTime(); }
   $("tSlider").addEventListener("input", function () { setIdx(+this.value); });
   $("nowBtn").addEventListener("click", function () { stop(); goLive(); });
-  function goLive() { state.anchor = null; buildFrames(); state.idx = state.nowIdx; applyAll(); setIdx(state.nowIdx); renderArchiveBox(); }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#shareBtn"); if (!b) return;
+    clearTimeout(linkTimer);
+    var done = function (ok) { var t = b.textContent; b.textContent = ok ? "Link copied" : "Copy the address bar to share"; setTimeout(function () { b.textContent = t; }, 1800); };
+    updateLink(); setTimeout(function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(function () { done(true); }, function () { done(false); });
+      else done(false);
+    }, 450);
+  });
+  function goLive() { state.anchor = null; buildFrames(); state.idx = state.nowIdx; applyAll(); setIdx(state.nowIdx); renderArchiveBox(); updateLink(); }
   // Jump the whole map to a past moment (radar, MRMS and satellite archives follow; live-only layers hide).
   function goArchive(t, turnOnRadar) {
     stop();
     if (!(t < Date.now() - 20 * 60000)) { goLive(); return; }
     state.anchor = t; buildFrames(); state.idx = state.nowIdx;
     if (turnOnRadar && DEF.nexrad && !DEF.nexrad._on) setLayerOn(DEF.nexrad, true);
-    applyAll(); setIdx(state.nowIdx); renderArchiveBox();
+    applyAll(); setIdx(state.nowIdx); renderArchiveBox(); updateLink();
   }
   var EVENTS = [["2011-05-22T22:41Z", "Joplin tornado, 2011"], ["2012-10-29T23:30Z", "Sandy landfall, 2012"], ["2013-05-20T20:00Z", "Moore tornado, 2013"],
     ["2017-08-26T03:00Z", "Harvey landfall, 2017"], ["2020-08-10T18:00Z", "Iowa derecho, 2020"], ["2021-08-29T16:55Z", "Ida landfall, 2021"],
@@ -1344,8 +1387,8 @@
   function renderArchiveBox() {
     var b = $("archBox"); if (!b) return;
     var v = state.anchor ? new Date(state.anchor - new Date(state.anchor).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-    b.innerHTML = '<label for="archDate">Go to a past date and time (your local time)</label><div class="arow"><input type="datetime-local" id="archDate" min="2010-01-01T00:00" value="' + v + '"><button type="button" class="chip" id="archGo">Go</button></div>' +
-      '<p class="muted">The timeline becomes 12 hours either side of that moment. NEXRAD radar goes back years; other layers say in the panel when they have nothing for that time, and live-only layers (alerts, outlooks, storms) hide. Point reports show station records and what was observed that day.</p>' +
+    b.innerHTML = '<label for="archDate">Go to a past date and time (your local time)</label><div class="arow"><input type="datetime-local" id="archDate" min="1995-01-01T00:00" value="' + v + '"><button type="button" class="chip" id="archGo">Go</button></div>' +
+      '<p class="muted">The timeline becomes 12 hours either side of that moment. NEXRAD radar goes back to 1995; other layers say in the panel when they have nothing for that time, and live-only layers (alerts, outlooks, storms) hide. Point reports show station records and what was observed that day.</p>' +
       '<p class="muted">Jump to an event:</p><div class="evlist">' + EVENTS.map(function (e) { return '<button type="button" class="chip" data-ev="' + e[0] + '">' + esc(e[1]) + "</button>"; }).join("") + "</div>" +
       (state.anchor ? '<p><button type="button" class="chip" id="archLive">Back to live</button></p>' : "");
   }
@@ -1565,7 +1608,7 @@
       h = "<h3>" + esc(what) + (String(p.prelim) === "1" ? " <span class='tag'>preliminary</span>" : "") + "</h3><p class='muted'>" + esc(tt.toLocaleString()) + (p.where ? " · " + esc(p.where) : p.st ? " · " + esc(p.st) : "") + "</p>" +
         (p.k === "torn" && p.len > 0 ? "<p>Path " + esc(fmt(p.len, 1)) + " mi long, " + esc(Math.round(p.wid)) + " yd wide</p>" : "") +
         (p.inj > 0 || p.fat > 0 ? "<p>" + esc(p.inj) + " injured, " + esc(p.fat) + " killed</p>" : "") + more(p.note, 200);
-      if (p.t > Date.parse("2010-01-01")) h += "<p><button type='button' class='chip' data-radar-at='" + Math.round(p.t) + "'>Radar at this time</button></p>";
+      if (p.t > Date.parse("1995-01-01")) h += "<p><button type='button' class='chip' data-radar-at='" + Math.round(p.t) + "'>Radar at this time</button></p>";
       links.push(link(+dayUTC.getUTCFullYear() >= 2004 ? "https://www.spc.noaa.gov/climo/reports/" + dd + "_rpts.html" : "https://www.ncdc.noaa.gov/stormevents/", +dayUTC.getUTCFullYear() >= 2004 ? "All reports that day, SPC" : "NCEI Storm Events database"));
     } else if (f.layer.id === "hur_l") {
       var catTxt = p.cat >= 1 ? "Category " + p.cat : p.cat === 0.5 ? "Tropical storm" : "Tropical depression";
@@ -1606,7 +1649,7 @@
 
   // ---------- point report (unchanged logic from v0.1) ----------
   var pin = null;
-  $("closePoint").addEventListener("click", function () { $("point").hidden = true; document.body.classList.remove("pt-open"); if (pin) { pin.remove(); pin = null; } });
+  $("closePoint").addEventListener("click", function () { $("point").hidden = true; document.body.classList.remove("pt-open"); if (pin) { pin.remove(); pin = null; } updateLink(); });
   function openPoint(lat, lon) {
     lat = Math.round(lat * 100) / 100; lon = Math.round(((lon + 540) % 360 - 180) * 100) / 100;
     $("hint").hidden = true;
@@ -1615,7 +1658,7 @@
     el.style.cssText = "width:14px;height:14px;border-radius:50%;background:#b45cff;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)";
     pin = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
     state.point = { lat: lat, lon: lon, fc: null, nws: null, climo: null, err: {}, chart: "gust" };
-    $("point").hidden = false; document.body.classList.add("pt-open"); renderPoint();
+    $("point").hidden = false; document.body.classList.add("pt-open"); renderPoint(); updateLink();
     var P = state.point;
     getJSON("openmeteo_forecast", SRC.openmeteo_forecast.url + "?latitude=" + lat + "&longitude=" + lon +
       "&current=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max&timezone=auto&forecast_days=7")
@@ -1738,7 +1781,32 @@
     var ws = []; for (var w = 0; w < size; w++) ws.push(worker());
     return Promise.all(ws).then(function () { return out; });
   }
+  // Shared 30-year series from the Worker (stored once per 0.1° cell for everyone, see worker.mjs).
+  // Gives the percentile windows for any date and the 30-year extremes in one go. If the Worker's daily
+  // budget for new places is used up, the page falls back to small direct requests from this browser.
+  var era5Mem = {};
+  function sharedERA5(P) {
+    var k = P.lat.toFixed(1) + "," + P.lon.toFixed(1);
+    if (!era5Mem[k]) era5Mem[k] = fetch("api/era5?lat=" + P.lat.toFixed(1) + "&lon=" + P.lon.toFixed(1))
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) { if (!j.daily || !j.daily.time) throw new Error("bad reply"); return j.daily; })
+      .catch(function (e) { delete era5Mem[k]; throw e; });
+    return era5Mem[k];
+  }
+  function extremesFrom(d) {
+    var g = C.annualMax(d.time, d.wind_gusts_10m_max), r = C.annualMax(d.time, d.precipitation_sum), yrs = Object.keys(g).sort();
+    return { yrs: yrs, gust: yrs.map(function (y) { return g[y]; }), rain: yrs.map(function (y) { return r[y]; }) };
+  }
   function loadClimo(P) {
+    if (!P.ext) P.extLoading = true;
+    sharedERA5(P).then(function (d) {
+      P.extLoading = false;
+      setHealth("openmeteo_archive", "ok", "30 years, shared cache");
+      if (state.point !== P) return;
+      P.climo = d; P.ext = extremesFrom(d); P.extShared = true; renderPoint();
+    }).catch(function () { P.extLoading = false; if (state.point === P) { renderPoint(); loadClimoDirect(P); } });
+  }
+  function loadClimoDirect(P) {
     var today = new Date(), md = (today.getMonth() + 1) + "-" + today.getDate();
     var key = "win." + P.lat.toFixed(1) + "," + P.lon.toFixed(1) + "." + md;
     var hit = state.climoCache[key] || cacheGet(key);
@@ -1763,6 +1831,12 @@
   }
   function loadExtremes(P) {
     P.extLoading = true; renderPoint();
+    sharedERA5(P).then(function (d) {
+      P.extLoading = false; if (state.point !== P) return;
+      P.climo = P.climo || d; P.ext = extremesFrom(d); renderPoint();
+    }).catch(function () { loadExtremesDirect(P); });
+  }
+  function loadExtremesDirect(P) {
     getJSON("openmeteo_archive", SRC.openmeteo_archive.url + "?latitude=" + P.lat + "&longitude=" + P.lon +
       "&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum,wind_gusts_10m_max&timezone=auto", 60000)
       .then(function (j) {
@@ -1832,10 +1906,10 @@
         h += '<div class="rp">' + [10, 50, 100].map(function (T) { return "<div><b>" + fmt(cv(g.level(T)), dp) + "</b><span>" + T + "-yr " + esc(un) + "</span></div>"; }).join("") + "</div>";
         h += '<p class="note">Gumbel fit (method of moments) to 30 annual maxima from ERA5 at about 31 km resolution. ERA5 smooths convective gusts and local downpours, so treat these as a regional baseline, not a site design value. Dashed line is the 10-year level.</p>';
       }
-    } else if (P.extLoading) h += "<h3>30-year extremes</h3><p class='loading'>Pulling 30 years of ERA5 daily data…</p>";
+    } else if (P.extLoading) h += "<h3>30-year extremes</h3><p class='loading'>Loading 30 years of ERA5 daily data…</p>";
     else {
       h += "<h3>30-year extremes</h3>" + (P.err.ext ? "<p class='err'>" + (P.err.ext === "limit" ? "Open-Meteo's free limit is reached for now. Try again in a minute, or tomorrow if the daily limit is used up." : "ERA5 archive request failed. See Feed health.") + "</p>" : "") +
-        '<p class="note">Annual maximum gust and 1-day precipitation, 1991–2020, with 10, 50 and 100-year levels. This pulls 30 full years and uses about 780 of the 10,000 free Open-Meteo calls a day, so it loads only when asked. Results are kept in this browser for 30 days.</p>' +
+        '<p class="note">Annual maximum gust and 1-day precipitation, 1991–2020, with 10, 50 and 100-year levels. The shared copy for this place is not ready (new places are added a few a day), so this pulls 30 years straight from your browser, about 780 of your 10,000 free Open-Meteo calls a day. Results are kept in this browser for 30 days.</p>' +
         '<button type="button" class="chip" id="extBtn">Load 30-year extremes</button>';
     }
     if (!P.climo && P.err.climo) h += "<p class='err'>" + (P.err.climo === "limit" ? "Open-Meteo's free limit is reached, so climate percentiles are unavailable for now. Try again in a minute." : "Climatology feed failed (ERA5 archive). See Feed health.") + "</p>";

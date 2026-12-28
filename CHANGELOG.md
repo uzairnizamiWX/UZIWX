@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3 (2026-12-28)
+Ready for more visitors.
+- Shared 30-year climate: the point report's percentiles and 30-year extremes now come from one 1991-2020 ERA5 series per 0.1° place, fetched once by the Worker and kept in R2 for everyone (/api/era5). Extremes show straight away with no button. New places are capped at 8 a day to stay inside Open-Meteo's free limit; past that, the page falls back to fetching from the visitor's own browser as before.
+- Shareable views: the address bar now holds the map position, layers, archive time and opened point, and More > "Copy link to this view" copies it. Opening such a link restores that exact view.
+- Radar archive now reaches back to 1995 (coarser composite before November 2010).
+- A visitor's own layer order is kept when new layers are added (it used to reset).
+- robots.txt keeps search engines off /api/ and /data/.
+
 ## 0.4.2 (2026-12-28)
 Climatology extras.
 - Precipitation normals layer (History menu): NASA GPM IMERG monthly normals (2001 to 2022) and annual normal (June 2000 to May 2023) at 0.25°, land and ocean. "Auto" follows the month of the selected time; hover shows inches and mm. Built once by the new climo-imerg workflow.

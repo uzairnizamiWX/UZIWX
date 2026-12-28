@@ -41,13 +41,15 @@
     // ---------------- Live observations ----------------
     {
       id: "nexrad", group: "obs", name: "Radar: US NEXRAD mosaic", src: "iem_tiles", on: true, opacity: 0.75,
-      time: { kind: "past", step: 5, maxAgeH: 24 * 365 * 10 },
+      time: { kind: "past", step: 5, maxAgeH: 24 * 365.25 * 32 },
       legend: "dbz",
       url: function (t, c) {
         if (c.now - t < 4 * 60000) return iem("ridge::USCOMP-N0Q-0");
-        return iemC("ridge::USCOMP-N0Q-" + stamp(floorTo(t, 5)));
+        if (t < Date.UTC(1995, 0, 1)) return null;
+        // IEM's high-resolution N0Q composite starts in November 2010; the older N0R one goes back to 1995.
+        return iemC("ridge::USCOMP-" + (t < Date.UTC(2010, 10, 13) ? "N0R-" : "N0Q-") + stamp(floorTo(t, 5)));
       },
-      note: "Archive at any 5-minute time, years back. Iowa Environmental Mesonet."
+      note: "Archive at any 5-minute time back to 1995 (coarser before November 2010). Iowa Environmental Mesonet."
     },
     {
       id: "ca_radar", group: "obs", name: "Radar: North America rain rate", src: "geomet", on: false, opacity: 0.75,

@@ -27,6 +27,22 @@ for (const [i, [res, code, body]] of checks.entries()) {
   const text = await res.text();
   if (res.status !== code || (body && text !== body)) { console.error("case", i, "got", res.status, text); bad++; }
 }
+// ERA5 cache: miss fills R2 once, second call is a hit, budget cap returns busy
+const r2 = new Map();
+const R2 = {
+  async get(k) { if (!r2.has(k)) return null; const v = r2.get(k); return { body: v, text: async () => v }; },
+  async put(k, v) { r2.set(k, typeof v === "string" ? v : String(v)); },
+};
+let omCalls = 0;
+globalThis.fetch = async (u) => { omCalls++; const n = 10957; return new Response(JSON.stringify({ timezone: "America/New_York", elevation: 90,
+  daily: { time: Array.from({ length: n }, (_, i) => new Date(Date.UTC(1991, 0, 1 + i)).toISOString().slice(0, 10)), temperature_2m_max: Array(n).fill(10), precipitation_sum: Array(n).fill(1), wind_gusts_10m_max: Array(n).fill(30) } }), { status: 200 }); };
+const e1 = await go("/api/era5?lat=42.734&lon=-73.81", { ASSETS, MODELS: R2 });
+const e2 = await go("/api/era5?lat=42.71&lon=-73.79", { ASSETS, MODELS: R2 });
+if (e1.status !== 200 || e1.headers.get("x-uziwx-cache") !== "fill" || e2.headers.get("x-uziwx-cache") !== "hit" || omCalls !== 1 || !r2.has("cache/era5/v1/42.7_-73.8.json")) { console.error("ERA5 fill/hit wrong", e1.status, e1.headers.get("x-uziwx-cache"), e2.headers.get("x-uziwx-cache"), omCalls); bad++; }
+const e3 = await go("/api/era5?lat=40&lon=-74", { ASSETS, MODELS: R2, ERA5_FILLS_PER_DAY: "1" });
+if (e3.status !== 503 || omCalls !== 1) { console.error("ERA5 budget not enforced", e3.status, omCalls); bad++; }
+const e4 = await go("/api/era5?lat=abc&lon=1", { ASSETS, MODELS: R2 });
+if (e4.status !== 400) { console.error("ERA5 bad input accepted", e4.status); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
 if (bad) process.exit(1);

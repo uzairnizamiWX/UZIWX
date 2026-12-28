@@ -37,10 +37,47 @@ async function acis(request, url, ctx) {
   return res;
 }
 
+// /api/era5?lat=..&lon=.. returns the 1991-2020 ERA5 daily series (max temperature, precipitation,
+// max gust) for a 0.1-degree cell from Open-Meteo's archive, stored permanently in R2 so each place
+// is fetched once for everyone. Open-Meteo limits Workers per Cloudflare account, and one 30-year
+// pull counts as about 780 of its 10,000 free daily calls, so new fills are capped per UTC day
+// (ERA5_FILLS_PER_DAY, default 8). Over the cap the reply is 503 {"busy":true} and the page
+// falls back to fetching from the visitor's own browser.
+const ERA5_VARS = "temperature_2m_max,precipitation_sum,wind_gusts_10m_max";
+const json = (o, status, cc) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": cc || "no-store" } });
+
+async function era5(request, url, env) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  if (!env.MODELS) return json({ busy: true, reason: "no storage" }, 503);
+  const lat = Number(url.searchParams.get("lat")), lon = Number(url.searchParams.get("lon"));
+  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180) || url.searchParams.get("lat") === null || url.searchParams.get("lon") === null) return json({ error: "bad lat/lon" }, 400);
+  const la = (Math.round(lat * 10) / 10).toFixed(1), lo = (Math.round(lon * 10) / 10).toFixed(1);
+  const key = `cache/era5/v1/${la}_${lo}.json`;
+  const hit = await env.MODELS.get(key);
+  const cc = "public, max-age=2592000, immutable";
+  if (hit) return new Response(hit.body, { headers: { "content-type": "application/json", "cache-control": cc, "x-uziwx-cache": "hit" } });
+  const day = new Date().toISOString().slice(0, 10), bkey = `cache/era5/budget/${day}`;
+  const used = Number(await (await env.MODELS.get(bkey))?.text() || 0);
+  const cap = Number(env.ERA5_FILLS_PER_DAY || 8);
+  if (used >= cap) return json({ busy: true, reason: "daily budget used" }, 503);
+  await env.MODELS.put(bkey, String(used + 1));
+  const src = `https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=${ERA5_VARS}&timezone=auto`;
+  let up;
+  try { up = await fetch(src, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } }); }
+  catch (e) { return json({ busy: true, reason: "archive unreachable" }, 503); }
+  if (!up.ok) return json({ busy: true, reason: "archive HTTP " + up.status }, 503);
+  const j = await up.json();
+  if (!j.daily || !Array.isArray(j.daily.time) || j.daily.time.length < 10000) return json({ busy: true, reason: "archive reply incomplete" }, 503);
+  const body = JSON.stringify({ lat: Number(la), lon: Number(lo), timezone: j.timezone, elevation: j.elevation, daily: j.daily, source: "Open-Meteo ERA5 archive (CC BY 4.0)" });
+  await env.MODELS.put(key, body, { httpMetadata: { contentType: "application/json" } });
+  return new Response(body, { headers: { "content-type": "application/json", "cache-control": cc, "x-uziwx-cache": "fill" } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/acis/")) return acis(request, url, ctx);
+    if (url.pathname === "/api/era5") return era5(request, url, env);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
