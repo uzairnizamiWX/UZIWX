@@ -71,3 +71,10 @@ Actions > climo-atlas14 > Run workflow. It downloads NOAA Atlas 14 24-hour grids
 ## 8. Cyclone tracks (v0.3.10)
 
 Actions > tc-tracks runs every 6 hours by itself; run it once by hand after uploading. Its log ends with "done: N systems in the North America basins" and, above it, how many ECMWF tracks were decoded worldwide (a check that decoding works even when the Atlantic and Pacific are quiet).
+
+## 9. History and climate data (v0.4)
+
+Run once by hand after uploading, then they run on their own:
+- Actions > hist-data > Run workflow (mode full). Downloads the SPC report database and this year's daily reports, and HURDAT2 with ENSO phases. About 10 to 20 minutes the first time. Log ends with "done: N years" and "done: N storms; US hurricane landfall every ... yr".
+- Actions > enso > Run workflow. Log ends with the CPC alert status and the current issue month.
+Wildfire perimeters and CPC seasonal outlooks load straight from NIFC and NOAA map services; nothing to run.
