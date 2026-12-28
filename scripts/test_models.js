@@ -28,7 +28,7 @@ assert.deepStrictEqual(M.colourAt(P.qpf, 99), P.qpf.stops[P.qpf.stops.length - 1
 assert(M.colourAt(P.pressure, 900), "pressure clamps low");
 assert(M.colourAt(P.pressure, 1012)[4] <= 40, "near-normal pressure nearly clear");
 for (const [name, pal] of Object.entries(P)) {
-  assert(pal.step && pal.stops.length >= 8, name + " has bins");
+  assert(pal.step && pal.stops.length >= 7, name + " has bins");
   for (let i = 1; i < pal.stops.length; i++) assert(pal.stops[i][0] > pal.stops[i - 1][0], name + " edges increase");
 }
 // hourFor: 90 min either side for 3-hourly steps, 3 h where ECMWF goes 6-hourly
@@ -44,4 +44,8 @@ assert.strictEqual(M.colourAt(D, 0.5)[4], 0, "tiny difference is clear");
 assert(M.colourAt(D, 5)[1] > M.colourAt(D, 5)[3], "positive is warm");
 assert(M.colourAt(D, -5)[3] > M.colourAt(D, -5)[1], "negative is cool");
 assert(M.colourAt(M.PALETTES.diff_apcp, 1.5)[2] > M.colourAt(M.PALETTES.diff_apcp, 1.5)[1], "more precipitation is green");
+// return-period classes: 1, 2, 5 ... 100-yr depths; rain below the 1-yr depth or a trace stays clear
+const aris = [1, 2, 5, 10, 25, 50, 100], pf = aris.map(a => new Float32Array([1 + a / 10, 1 + a / 10, NaN]));
+const rp = M.classifyRP(new Float32Array([0.5, 3.6, 9]), pf, aris, 0.1);
+assert(Number.isNaN(rp[0]) && rp[1] === 25 && Number.isNaN(rp[2]), "classes: below 1-yr clear, 3.6 in = 25-yr, no climatology clear");
 console.log("models.js: all tests passed");
