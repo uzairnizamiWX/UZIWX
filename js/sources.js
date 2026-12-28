@@ -87,6 +87,34 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "acis",
+      "name": "ACIS station climate data",
+      "owner": "NOAA Regional Climate Centers (Applied Climate Information System)",
+      "region": "US",
+      "kind": "proxy",
+      "url": "api/acis/",
+      "refresh_sec": 0,
+      "license": "US public data from the NOAA Regional Climate Centers",
+      "attribution": "Station records: NOAA RCC ACIS",
+      "docs": "https://www.rcc-acis.org/docs_webservices.html",
+      "note": "Daily records and 1991-2020 normals for the nearest long-record station, relayed and cached 6 h by worker.mjs.",
+      "phase": 1
+    },
+    {
+      "id": "imerg",
+      "name": "NASA GPM IMERG precipitation normals",
+      "owner": "NASA Goddard Space Flight Center, GPM mission",
+      "region": "Global",
+      "kind": "pipeline",
+      "url": "data/models/climo/imerg/",
+      "refresh_sec": 0,
+      "license": "NASA data, freely available (credit NASA GPM)",
+      "attribution": "Precipitation normals: NASA GPM IMERG",
+      "docs": "https://gpm.nasa.gov/data/imerg/precipitation-climatology",
+      "note": "Annual and monthly normals averaged to the 0.25-degree model grid by .github/workflows/climo-imerg.yml (run once).",
+      "phase": 1
+    },
+    {
       "id": "atlas14",
       "name": "NOAA Atlas 14 return periods",
       "owner": "NWS Hydrometeorological Design Studies Center (HDSC)",

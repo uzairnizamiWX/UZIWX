@@ -186,9 +186,19 @@
   }
 
   // ---------- time ----------
-  function anyGridOn() { return CAT.layers.some(function (l) { return (l.gridded || l.timeline) && l._on; }); }
+  function anyGridOn() { return CAT.layers.some(function (l) { return ((l.gridded && !l.gridded.climo) || l.timeline) && l._on; }); }
   // Timeline: 3 h ago to 18 h ahead; extended to 7 days in 3-hourly steps when a model layer is on.
+  // Archive mode: the timeline is centred on a past moment (state.anchor), 12 h either side every 10 min.
+  state.anchor = null;
+  var LIVE_VECTORS = { nws_alerts: 1, eccc_alerts: 1, spc: 1, quakes: 1, nhc_storms: 1, tc: 1 };
+  function archiveFrames(a) {
+    var f = [], c = U.floorTo(a, 10);
+    for (var m = -720; m <= 720; m += 10) f.push(c + m * 60000);
+    state.frames = f; state.nowIdx = 72;
+  }
   function buildFrames() {
+    if (state.anchor) { archiveFrames(state.anchor); $("tSlider").max = state.frames.length - 1; renderTicks(); document.body.classList.add("archive"); return; }
+    document.body.classList.remove("archive");
     var now = Date.now(), f = [], base = U.floorTo(now, 10);
     for (var m = -180; m <= 0; m += 10) f.push(m === 0 ? now : base + m * 60000);
     var h0 = U.floorTo(now, 60);
@@ -207,9 +217,16 @@
     var f = state.frames, n = f.length - 1, now = f[state.nowIdx], box = $("tTicks"), out = [], lastPos = -1;
     function idxOf(t) { var b = 0, bd = Infinity; f.forEach(function (x, i) { var d = Math.abs(x - t); if (d < bd) { bd = d; b = i; } }); return b; }
     function pos(i) { var p = i / n; return "calc(" + (p * 100).toFixed(2) + "% + " + ((0.5 - p) * 16).toFixed(1) + "px)"; }
-    var marks = [[0, "−3 h", "past"], [state.nowIdx, "Now", "now"]];
-    [6, 12, 18].forEach(function (h) { marks.push([idxOf(now + h * 3600000), "+" + h + " h", h === 18 ? "" : "minor"]); });
-    if (f[n] - now > 30 * 3600000) for (var d = 1; d <= 7; d++) { if (now + d * 86400000 <= f[n] + 3600000) marks.push([idxOf(now + d * 86400000), "+" + d + " d", d % 2 ? "minor" : ""]); }
+    var marks;
+    if (state.anchor) {
+      var ad = new Date(state.anchor);
+      marks = [[0, "−12 h", "past"], [idxOf(now - 6 * 3600000), "−6 h", "minor"], [state.nowIdx, ad.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }), "now"],
+        [idxOf(now + 6 * 3600000), "+6 h", "minor"], [n, "+12 h", ""]];
+    } else {
+      marks = [[0, "−3 h", "past"], [state.nowIdx, "Now", "now"]];
+      [6, 12, 18].forEach(function (h) { marks.push([idxOf(now + h * 3600000), "+" + h + " h", h === 18 ? "" : "minor"]); });
+      if (f[n] - now > 30 * 3600000) for (var d = 1; d <= 7; d++) { if (now + d * 86400000 <= f[n] + 3600000) marks.push([idxOf(now + d * 86400000), "+" + d + " d", d % 2 ? "minor" : ""]); }
+    }
     marks.sort(function (a, b) { return a[0] - b[0]; });
     marks.forEach(function (m, k) {
       var p = m[0] / n;
@@ -423,18 +440,20 @@
     if (!styleReady) return;
     if (def.gridded) { applyGridded(def); renderStatus(def.id); return; }
     if (def.vector) {
+      var liveOnly = state.anchor && LIVE_VECTORS[def.id];
       VEC[def.id].forEach(function (v) {
         if (!map.getLayer(v.id)) return;
-        map.setLayoutProperty(v.id, "visibility", def._on ? "visible" : "none");
+        map.setLayoutProperty(v.id, "visibility", def._on && !liveOnly ? "visible" : "none");
         var p = opProp(v.type); if (p) map.setPaintProperty(v.id, p, def._op);
       });
-      state.lstat[def.id] = def._on ? { cls: "live", txt: "live" } : null;
+      if (/^hist_/.test(def.id)) { renderStatus(def.id); return; }   // history layers keep their own status
+      state.lstat[def.id] = !def._on ? null : liveOnly ? { cls: "na", txt: "live only, hidden in the past" } : { cls: "live", txt: "live" };
     } else if (!def._on) {
       hideRaster(def); state.lstat[def.id] = null;
     } else if (state.probe[def.id] && state.probe[def.id].missing) {
       hideRaster(def); state.lstat[def.id] = { cls: "bad", txt: "not found" };
     } else {
-      var t = curT(), url = urlFor(def, t);
+      var t = curT(), url = state.anchor && (!def.time || def.time.kind === "none") ? null : urlFor(def, t);
       setRaster(def, url);
       var k = def.time ? def.time.kind : "none";
       state.lstat[def.id] = !url ? { cls: "na", txt: t > Date.now() + 15 * 60000 && def.group !== "model" ? "observed only, up to now" : "no data at this time" }
@@ -529,6 +548,7 @@
     var t = curT();
     if (def.gridded.compare) { applyCompare(def, gs, my, t); return; }
     if (def.gridded.rp) { applyRP(def, gs, my, t); return; }
+    if (def.gridded.climo) { applyClimo(def, gs, my, t); return; }
     WXModels.manifest(def.gridded.model).then(function (m) {
       if (my !== gs.token) return;
       setHealth(def.src, "ok", m.model.toUpperCase() + " " + m.run.slice(8) + "z run");
@@ -802,6 +822,49 @@
       setHealth("atlas14", "bad", "return-period grids missing (run climo-atlas14 once)");
     });
   }
+  // ---------- IMERG precipitation normals ----------
+  var MONTHN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  state.imerg = (function () { try { return JSON.parse(localStorage.getItem("wx.imerg")) || null; } catch (e) { return null; } })() || { key: "auto" };
+  function imergKey(t) { return state.imerg.key === "auto" ? MONTHN[new Date(t).getMonth()] : state.imerg.key; }
+  function imergName(k) { return k === "annual" ? "annual" : new Date(2001, MONTHN.indexOf(k), 1).toLocaleString(undefined, { month: "long" }); }
+  function applyClimo(def, gs, my, t) {
+    var key = imergKey(t);
+    if (gs.key === key && gs.fr) { setGridVisible(def, true); renderStatus(def.id); return; }   // same month: no reload while scrubbing
+    def.gridded.palette = key === "annual" ? "normal_y" : "normal_m";
+    def.legendTitle = "Normal precipitation, " + (key === "annual" ? "per year" : imergName(key) + " total");
+    def.hoverLabel = "Normal " + (key === "annual" ? "per year" : imergName(key));
+    state.lstat[def.id] = { cls: "", txt: "loading" }; renderStatus(def.id); renderLegend();
+    WXModels.climoGrid(def.gridded.climo, key).then(function (r) {
+      if (my !== gs.token || !def._on) return;
+      var g = WXModels.grid(r.m.domain, r.g.w, r.g.h);
+      gs.url = WXModels.render(r.g, def.gridded.palette); gs.corners = g.corners; gs.fr = r.g; gs.key = key; gs.vec = { lines: EMPTY, points: EMPTY };
+      gs.m = { domain: r.m.domain, fields: { normal: { units: "in", decimals: 2 } } }; def.gridded.field = "normal";
+      map.getSource(def.id + "_gsrc").updateImage({ url: gs.url, coordinates: gs.corners });
+      map.getSource(def.id + "_gvec").setData(EMPTY); map.getSource(def.id + "_gpts").setData(EMPTY);
+      setGridVisible(def, true);
+      setHealth("imerg", "ok", Object.keys(r.m.grids).length + " normals");
+      state.lstat[def.id] = { cls: "", txt: (key === "annual" ? "annual, " + r.m.periods.annual : imergName(key) + ", " + r.m.periods.monthly) + (state.imerg.key === "auto" ? " (auto)" : "") };
+      renderStatus(def.id); renderLegend();
+    }).catch(function (e) {
+      if (my !== gs.token) return;
+      setGridVisible(def, false); gs.fr = null; gs.key = null;
+      state.lstat[def.id] = { cls: "bad", txt: /HTTP 404/.test(String(e && e.message)) ? "normals not built yet" : "data missing" }; renderStatus(def.id);
+      setHealth("imerg", "bad", "normals missing (run climo-imerg once)");
+    });
+  }
+  function imergControls() {
+    var k = state.imerg.key;
+    return '<div class="cmpctl"><label>Period <select id="imergKey"><option value="auto"' + (k === "auto" ? " selected" : "") + ">Auto: month of the selected time</option>" +
+      MONTHN.map(function (m) { return '<option value="' + m + '"' + (m === k ? " selected" : "") + ">" + imergName(m) + "</option>"; }).join("") +
+      '<option value="annual"' + (k === "annual" ? " selected" : "") + ">Annual</option></select></label></div>";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.id !== "imergKey") return;
+    state.imerg.key = e.target.value; try { localStorage.setItem("wx.imerg", JSON.stringify(state.imerg)); } catch (err) { /* private mode */ }
+    var gs = state.grid.imerg; if (gs) gs.key = null;
+    if (!DEF.imerg._on) { setLayerOn(DEF.imerg, true); return; }
+    applyGridded(DEF.imerg);
+  });
   function rpHover(gs, lon, lat) {
     var R = gs.rp; if (!R) return null;
     var p = WXModels.grid(R.domain, R.w, R.h).toPixel(lon, lat), x = Math.round(p[0]), y = Math.round(p[1]);
@@ -859,7 +922,7 @@
       var v = WXModels.valueAt(gs.fr, gs.m, e.lngLat.lng, e.lngLat.lat);
       if (v === null) return;
       var fm = gs.m.fields[def.gridded.field];
-      bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>");
+      bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>" + (def.gridded.climo ? " (" + Math.round(v * 25.4) + " mm)" : ""));
     });
     if (!bits.length) { hov.hidden = true; return; }
     hov.innerHTML = bits.join("<br>"); hov.hidden = false;
@@ -911,7 +974,7 @@
           return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(shortName(l, fold)) + '</label>' +
             '<span class="sw"><input type="checkbox" id="chk-' + l.id + '"' + (l._on ? " checked" : "") + ' aria-label="' + esc(l.name) + '"><i></i></span>' +
             (l.note || state.lstat[l.id] ? '<div class="meta"><span class="st" id="st-' + l.id + '"></span>' + (l.note ? '<span>' + esc(l.note) + "</span>" : "") + "</div>" : '<span class="st" id="st-' + l.id + '" hidden></span>') +
-            (l.id === "cmp" ? cmpControls() : l.id === "rp" ? rpControls() : l.id === "hist_spc" ? spcControls() : l.id === "hist_hur" ? hurControls() : l.id === "hist_fire" ? fireControls() : "") +
+            (l.id === "cmp" ? cmpControls() : l.id === "rp" ? rpControls() : l.id === "imerg" ? imergControls() : l.id === "hist_spc" ? spcControls() : l.id === "hist_hur" ? hurControls() : l.id === "hist_fire" ? fireControls() : "") +
             "</div>";
         }).join("") + (fold ? "</details>" : "");
       });
@@ -1255,17 +1318,47 @@
 
   // ---------- timeline ----------
   function renderTime() {
-    var t = curT(), now = Date.now(), d = new Date(t);
+    var t = curT(), now = state.anchor || Date.now(), d = new Date(t);
     var rel = Math.round((t - now) / 60000);
-    var relTxt = state.idx === state.nowIdx ? "Now" : rel < 0 ? "−" + (rel <= -60 ? (Math.abs(rel) / 60).toFixed(1).replace(".0", "") + " h" : Math.abs(rel) + " min") : "+" + Math.round(rel / 60) + " h";
-    $("tLabel").textContent = relTxt + " · " + d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+    var relTxt = state.idx === state.nowIdx ? (state.anchor ? "Archive" : "Now") : rel < 0 ? "−" + (rel <= -60 ? (Math.abs(rel) / 60).toFixed(1).replace(".0", "") + " h" : Math.abs(rel) + " min") : "+" + (state.anchor && rel < 60 ? rel + " min" : (rel / 60).toFixed(state.anchor ? 1 : 0).replace(".0", "") + " h");
+    $("tLabel").textContent = relTxt + " · " + d.toLocaleString(undefined, state.anchor ? { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
     var na = CAT.layers.filter(function (l) { return l._on && state.lstat[l.id] && state.lstat[l.id].cls === "na"; }).length;
     $("tSub").textContent = d.toISOString().slice(11, 16) + " UTC" + (na ? " · " + na + " layer" + (na > 1 ? "s" : "") + " without data at this time" : "");
     $("tSlider").value = state.idx;
   }
   function setIdx(i) { state.idx = Math.max(0, Math.min(state.frames.length - 1, i)); CAT.layers.forEach(function (l) { if (!l.vector) applyLayer(l); }); if (DEF.tc._on) updateTcNow(); renderTime(); }
   $("tSlider").addEventListener("input", function () { setIdx(+this.value); });
-  $("nowBtn").addEventListener("click", function () { stop(); buildFrames(); setIdx(state.nowIdx); });
+  $("nowBtn").addEventListener("click", function () { stop(); goLive(); });
+  function goLive() { state.anchor = null; buildFrames(); state.idx = state.nowIdx; applyAll(); setIdx(state.nowIdx); renderArchiveBox(); }
+  // Jump the whole map to a past moment (radar, MRMS and satellite archives follow; live-only layers hide).
+  function goArchive(t, turnOnRadar) {
+    stop();
+    if (!(t < Date.now() - 20 * 60000)) { goLive(); return; }
+    state.anchor = t; buildFrames(); state.idx = state.nowIdx;
+    if (turnOnRadar && DEF.nexrad && !DEF.nexrad._on) setLayerOn(DEF.nexrad, true);
+    applyAll(); setIdx(state.nowIdx); renderArchiveBox();
+  }
+  var EVENTS = [["2011-05-22T22:41Z", "Joplin tornado, 2011"], ["2012-10-29T23:30Z", "Sandy landfall, 2012"], ["2013-05-20T20:00Z", "Moore tornado, 2013"],
+    ["2017-08-26T03:00Z", "Harvey landfall, 2017"], ["2020-08-10T18:00Z", "Iowa derecho, 2020"], ["2021-08-29T16:55Z", "Ida landfall, 2021"],
+    ["2021-12-11T03:30Z", "Mayfield tornado, 2021"], ["2022-09-28T19:05Z", "Ian landfall, 2022"], ["2024-10-10T00:30Z", "Milton landfall, 2024"]];
+  function renderArchiveBox() {
+    var b = $("archBox"); if (!b) return;
+    var v = state.anchor ? new Date(state.anchor - new Date(state.anchor).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+    b.innerHTML = '<label for="archDate">Go to a past date and time (your local time)</label><div class="arow"><input type="datetime-local" id="archDate" min="2010-01-01T00:00" value="' + v + '"><button type="button" class="chip" id="archGo">Go</button></div>' +
+      '<p class="muted">The timeline becomes 12 hours either side of that moment. NEXRAD radar goes back years; other layers say in the panel when they have nothing for that time, and live-only layers (alerts, outlooks, storms) hide. Point reports show station records and what was observed that day.</p>' +
+      '<p class="muted">Jump to an event:</p><div class="evlist">' + EVENTS.map(function (e) { return '<button type="button" class="chip" data-ev="' + e[0] + '">' + esc(e[1]) + "</button>"; }).join("") + "</div>" +
+      (state.anchor ? '<p><button type="button" class="chip" id="archLive">Back to live</button></p>' : "");
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("button") || e.target : e.target;
+    if (t.id === "archBtn") { var b = $("archBox"); b.hidden = !b.hidden; if (!b.hidden) renderArchiveBox(); return; }
+    if (t.id === "archGo") { var v = $("archDate").value; if (v) { goArchive(new Date(v).getTime(), true); $("archBox").hidden = true; } return; }
+    if (t.id === "archLive") { goLive(); $("archBox").hidden = true; return; }
+    var ev = t.closest && t.closest("[data-ev]");
+    if (ev) { goArchive(Date.parse(ev.getAttribute("data-ev")), true); $("archBox").hidden = true; }
+    var rb = t.closest && t.closest("[data-radar-at]");
+    if (rb) { goArchive(+rb.getAttribute("data-radar-at"), true); document.querySelectorAll(".maplibregl-popup").forEach(function (p) { p.remove(); }); }
+  });
   function stop() { if (state.playing) { clearInterval(state.playing); state.playing = null; } $("playBtn").textContent = "▶"; $("playBtn").setAttribute("aria-label", "Play animation"); }
   $("playBtn").addEventListener("click", function () {
     if (state.playing) { stop(); return; }
@@ -1472,6 +1565,7 @@
       h = "<h3>" + esc(what) + (String(p.prelim) === "1" ? " <span class='tag'>preliminary</span>" : "") + "</h3><p class='muted'>" + esc(tt.toLocaleString()) + (p.where ? " · " + esc(p.where) : p.st ? " · " + esc(p.st) : "") + "</p>" +
         (p.k === "torn" && p.len > 0 ? "<p>Path " + esc(fmt(p.len, 1)) + " mi long, " + esc(Math.round(p.wid)) + " yd wide</p>" : "") +
         (p.inj > 0 || p.fat > 0 ? "<p>" + esc(p.inj) + " injured, " + esc(p.fat) + " killed</p>" : "") + more(p.note, 200);
+      if (p.t > Date.parse("2010-01-01")) h += "<p><button type='button' class='chip' data-radar-at='" + Math.round(p.t) + "'>Radar at this time</button></p>";
       links.push(link(+dayUTC.getUTCFullYear() >= 2004 ? "https://www.spc.noaa.gov/climo/reports/" + dd + "_rpts.html" : "https://www.ncdc.noaa.gov/stormevents/", +dayUTC.getUTCFullYear() >= 2004 ? "All reports that day, SPC" : "NCEI Storm Events database"));
     } else if (f.layer.id === "hur_l") {
       var catTxt = p.cat >= 1 ? "Category " + p.cat : p.cat === 0.5 ? "Tropical storm" : "Tropical depression";
@@ -1535,8 +1629,93 @@
       if (f && state.point === P && P.nws) { P.nws.periods = (f.properties && f.properties.periods || []).slice(0, 4); renderPoint(); }
     }).catch(function () { if (state.point === P) { P.err.nws = true; setHealth("nws_points", "ok", "no NWS forecast at last point"); renderPoint(); } });
     loadClimo(P);
+    loadACIS(P);
     var ek = "ext." + lat.toFixed(1) + "," + lon.toFixed(1), ext = cacheGet(ek);
     if (ext) { P.ext = ext; renderPoint(); }
+  }
+
+  // ---------- ACIS station records (the data behind xmACIS and NOWData) ----------
+  // Relayed by worker.mjs at /api/acis/ (same origin, edge-cached 6 h). US stations only.
+  function acisGet(svc, params) {
+    return getJSON("acis", SRC.acis.url + svc + "?params=" + encodeURIComponent(JSON.stringify(params)), 30000)
+      .then(function (j) { if (j && j.error) throw new Error(j.error); return j; });
+  }
+  function kmBetween(a, b, c, d) {
+    var r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.sqrt(x * x + y * y) * 6371;
+  }
+  function pickStation(list, lat, lon) {
+    var recent = Date.now() - 400 * 864e5, out = [];
+    (list || []).forEach(function (s) {
+      var vr = s.valid_daterange || [], mx = vr[0] || [], mn = vr[1] || [];
+      if (!s.ll || mx.length < 2 || mn.length < 2 || !s.sids || !s.sids.length) return;
+      var start = Math.max(Date.parse(mx[0]), Date.parse(mn[0])), end = Math.min(Date.parse(mx[1]), Date.parse(mn[1]));
+      if (!(end > recent)) return;
+      var yrs = (end - start) / 3.156e10, km = kmBetween(lat, lon, s.ll[1], s.ll[0]);
+      out.push({ s: s, yrs: yrs, km: km, score: km - Math.min(yrs, 100) * 0.6 - (yrs >= 30 ? 25 : 0) });
+    });
+    out.sort(function (a, b) { return a.score - b.score; });
+    return out[0] || null;
+  }
+  function acisPair(x) {   // first [value, "YYYY-MM-DD"] pair in a nested smry reply
+    if (!Array.isArray(x)) return null;
+    if (x.length >= 2 && typeof x[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(x[1]) && !Array.isArray(x[0])) return [x[0], x[1]];
+    for (var i = 0; i < x.length; i++) { var p = acisPair(x[i]); if (p) return p; }
+    return null;
+  }
+  function acisNum(v) { if (v === "T") return 0.001; var n = parseFloat(v); return isFinite(n) ? n : null; }
+  function loadACIS(P) {
+    var when = new Date(state.anchor || Date.now()), md = String(when.getMonth() + 1).padStart(2, "0") + "-" + String(when.getDate()).padStart(2, "0");
+    P.acis = { md: md, day: isoDay(when), past: !!state.anchor };
+    function meta(d) {
+      return acisGet("StnMeta", { bbox: [P.lon - d, P.lat - d * 0.75, P.lon + d, P.lat + d * 0.75].map(function (v) { return v.toFixed(2); }).join(","),
+        elems: "maxt,mint", meta: "name,sids,ll,state,valid_daterange" });
+    }
+    meta(0.5).then(function (j) { return pickStation(j.meta, P.lat, P.lon) || meta(1.5).then(function (k) { return pickStation(k.meta, P.lat, P.lon); }); })
+      .then(function (st) {
+        if (state.point !== P) return;
+        if (!st) { P.acis.none = true; renderPoint(); return; }
+        P.acis.st = { name: st.s.name, state: st.s.state, km: st.km, yrs: st.yrs, sid: st.s.sids[0] }; renderPoint();
+        var g = ["year", md, md], rec = function (name, reduce) { return { name: name, interval: "dly", duration: "dly", smry: { reduce: reduce, add: "date" }, smry_only: 1, groupby: g }; };
+        var recs = acisGet("StnData", { sid: P.acis.st.sid, sdate: "por", edate: "por", meta: "name", elems: [rec("maxt", "max"), rec("maxt", "min"), rec("mint", "min"), rec("mint", "max"), rec("pcpn", "max"), rec("snow", "max")] });
+        var day = acisGet("StnData", { sid: P.acis.st.sid, sdate: P.acis.day, edate: P.acis.day,
+          elems: [{ name: "maxt", normal: "1" }, { name: "mint", normal: "1" }, { name: "pcpn", normal: "1" }, "maxt", "mint", "pcpn", "snow"] });
+        return Promise.all([recs, day.catch(function () { return null; })]).then(function (r) {
+          if (state.point !== P) return;
+          var sm = r[0].smry || [];
+          P.acis.rec = ["hiMax", "loMax", "loMin", "hiMin", "pcpn", "snow"].reduce(function (o, k, i) { o[k] = acisPair(sm[i]); return o; }, {});
+          var row = r[1] && r[1].data && r[1].data[0];
+          if (row) P.acis.day = { nMax: acisNum(row[1]), nMin: acisNum(row[2]), nP: acisNum(row[3]), max: acisNum(row[4]), min: acisNum(row[5]), p: row[6], sn: row[7] };
+          else P.acis.day = null;
+          renderPoint();
+        });
+      })
+      .catch(function () { if (state.point === P) { P.err.acis = true; renderPoint(); } });
+  }
+  function acisHTML(P, imp) {
+    var A = P.acis; if (!A) return "";
+    var title = "<h3>Station records for " + esc(new Date(2001, +A.md.slice(0, 2) - 1, +A.md.slice(3)).toLocaleDateString(undefined, { month: "long", day: "numeric" })) + "</h3>";
+    if (P.err.acis) return title + "<p class='err'>Station records (ACIS) did not load. See Feed health.</p>";
+    if (A.none) return title + "<p class='muted'>No long-running ACIS station within about 150 km. Station records cover the US and its territories.</p>";
+    if (!A.st) return title + "<p class='loading'>Finding the nearest long-record station…</p>";
+    var u = C.U.label(imp);
+    function T(v) { var n = acisNum(v); return n === null ? "M" : fmt(imp ? n : (n - 32) * 5 / 9) + "°"; }
+    function Pq(v) { if (v === "T") return "trace"; var n = acisNum(v); return n === null ? "M" : (imp ? n.toFixed(2) : fmt(n * 25.4, n * 25.4 < 10 ? 1 : 0)) + " " + u.p; }
+    function S(v) { if (v === "T") return "trace"; var n = acisNum(v); return n === null ? "M" : (imp ? n.toFixed(1) + " in" : fmt(n * 2.54, 0) + " cm"); }
+    function cell(pair, f) { return pair ? "<b>" + f(pair[0]) + "</b> <span class='muted'>" + esc(pair[1].slice(0, 4)) + "</span>" : "<span class='muted'>…</span>"; }
+    var h = title + "<p class='pt-sub'>" + esc(A.st.name + (A.st.state ? ", " + A.st.state : "")) + " · " + esc(fmt(imp ? A.st.km / 1.609 : A.st.km)) + (imp ? " mi" : " km") + " away · " + esc(fmt(A.st.yrs)) + " years of record</p>";
+    if (!A.rec) return h + "<p class='loading'>Loading records…</p>";
+    var R = A.rec, D = A.day;
+    h += "<table class='rec'><tr><th></th><th>Record</th><th>Opposite record</th>" + (D ? "<th>Normal</th>" : "") + "</tr>" +
+      "<tr><td>High</td><td>" + cell(R.hiMax, T) + "</td><td>" + cell(R.loMax, T) + " <span class='muted'>coldest</span></td>" + (D ? "<td>" + T(D.nMax) + "</td>" : "") + "</tr>" +
+      "<tr><td>Low</td><td>" + cell(R.loMin, T) + "</td><td>" + cell(R.hiMin, T) + " <span class='muted'>warmest</span></td>" + (D ? "<td>" + T(D.nMin) + "</td>" : "") + "</tr>" +
+      "<tr><td>Precip</td><td>" + cell(R.pcpn, Pq) + "</td><td></td>" + (D ? "<td>" + Pq(D.nP) + "</td>" : "") + "</tr>" +
+      "<tr><td>Snow</td><td>" + cell(R.snow, S) + "</td><td></td>" + (D ? "<td></td>" : "") + "</tr></table>";
+    if (D && A.past && (D.max !== null || D.min !== null)) h += "<p>Observed on " + esc(A.day) + ": high <b>" + T(D.max) + "</b>, low <b>" + T(D.min) + "</b>, precip <b>" + Pq(D.p) + "</b>" + (D.sn && D.sn !== "M" ? ", snow <b>" + S(D.sn) + "</b>" : "") + ".</p>";
+    h += "<p class='note'>Daily records over the station's full period of record (year shown is the first time it happened); normals 1991–2020. Data: NOAA Regional Climate Centers, ACIS." +
+      (A.past ? " Shown for the archive date on the timeline." : "") + "</p>";
+    h += "<p class='plinks'>" + link("https://xmacis.rcc-acis.org/", "xmACIS (pick this station for full tables)") +
+      (P.nws && P.nws.office ? link("https://www.weather.gov/wrh/climate?wfo=" + String(P.nws.office).toLowerCase(), "NWS NOWData, " + P.nws.office) : "") + "</p>";
+    return h;
   }
 
   // ---------- ERA5 climatology, sized to Open-Meteo's free limits ----------
@@ -1641,6 +1820,7 @@
     } else if (P.err.fc) h += "<p class='err'>Forecast feed failed. See Feed health.</p>";
     else h += "<p class='loading'>Loading forecast…</p>";
     if (P.nws && P.nws.periods) h += "<h3>NWS forecast</h3><div class='nws'>" + P.nws.periods.map(function (p) { return "<p><b>" + esc(p.name) + ":</b> " + esc(p.detailedForecast || p.shortForecast) + "</p>"; }).join("") + "</div>";
+    h += acisHTML(P, imp);
     if (P.ext) {
       var isG = P.chart === "gust";
       var yrs = P.ext.yrs, vals = isG ? P.ext.gust : P.ext.rain, g = C.gumbel(vals);
@@ -1660,7 +1840,7 @@
     }
     if (!P.climo && P.err.climo) h += "<p class='err'>" + (P.err.climo === "limit" ? "Open-Meteo's free limit is reached, so climate percentiles are unavailable for now. Try again in a minute." : "Climatology feed failed (ERA5 archive). See Feed health.") + "</p>";
     else if (!P.climo && P.fc) h += "<p class='loading'>Loading 30 years of climate for this date…</p>";
-    h += '<p class="note" style="margin-top:16px">Sources: Open-Meteo.com (forecast and ERA5, CC BY 4.0)' + (P.nws ? ", NOAA/NWS" : "") + ".</p>";
+    h += '<p class="note" style="margin-top:16px">Sources: Open-Meteo.com (forecast and ERA5, CC BY 4.0)' + (P.nws ? ", NOAA/NWS" : "") + (P.acis && P.acis.st ? ", NOAA RCC ACIS" : "") + ".</p>";
     $("pointBody").innerHTML = h; drawChart();
   }
   $("pointBody").addEventListener("click", function (e) {

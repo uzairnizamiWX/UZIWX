@@ -33,6 +33,15 @@
       [-1e9, 130, 92, 52, 130], [0.25, 168, 126, 76, 145], [0.5, 206, 174, 114, 155], [0.75, 236, 226, 172, 150], [1, 162, 216, 142, 170],
       [1.25, 72, 182, 92, 185], [1.5, 32, 142, 172, 195], [1.75, 42, 92, 202, 205], [2, 92, 52, 192, 210], [2.25, 172, 42, 172, 215],
       [2.5, 232, 62, 132, 220], [2.75, 252, 172, 202, 225]] }),
+    // IMERG normals: monthly totals and annual totals, inches (dry browns to wet blues and violets)
+    normal_m: P({ step: true, clampLow: true, units: "in", stops: [
+      [-1e9, 150, 104, 60, 170], [0.25, 186, 140, 86, 175], [0.5, 220, 188, 128, 175], [1, 238, 226, 170, 170], [1.5, 196, 226, 150, 180],
+      [2, 128, 200, 120, 190], [3, 58, 164, 110, 200], [4, 34, 132, 150, 205], [5, 40, 98, 184, 210], [6, 62, 66, 196, 215],
+      [8, 110, 52, 196, 220], [10, 164, 52, 186, 225], [12, 214, 92, 196, 230], [15, 240, 176, 232, 235]] }),
+    normal_y: P({ step: true, clampLow: true, units: "in", stops: [
+      [-1e9, 150, 104, 60, 170], [5, 186, 140, 86, 175], [10, 220, 188, 128, 175], [15, 238, 226, 170, 170], [20, 196, 226, 150, 180],
+      [30, 128, 200, 120, 190], [40, 58, 164, 110, 200], [50, 34, 132, 150, 205], [60, 40, 98, 184, 210], [80, 62, 66, 196, 215],
+      [100, 110, 52, 196, 220], [125, 164, 52, 186, 225], [150, 214, 92, 196, 230], [200, 240, 176, 232, 235]] }),
     cape: P({ step: true, units: "J/kg", stops: [
       [100, 182, 222, 182, 140], [250, 122, 202, 112, 170], [500, 62, 172, 72, 190], [750, 252, 242, 102, 200], [1000, 250, 212, 62, 210],
       [1500, 246, 162, 42, 215], [2000, 236, 102, 32, 220], [2500, 216, 42, 32, 225], [3000, 172, 22, 42, 225], [3500, 202, 42, 152, 225],
@@ -269,6 +278,27 @@
           .catch(function (e) { delete climos[name]; throw e; });
       }
       return climos[name];
+    };
+    // One grid of a climatology at a time (e.g. "imerg", "jul"); manifest cached, last 4 grids kept.
+    var cman = {}, cgrid = new Map();
+    api.climoManifest = function (name) {
+      if (!cman[name]) cman[name] = fetch(BASE + "climo/" + name + "/manifest.json")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .catch(function (e) { delete cman[name]; throw e; });
+      return cman[name];
+    };
+    api.climoGrid = function (name, key) {
+      return api.climoManifest(name).then(function (m) {
+        if (!m.grids[key]) throw new Error("no grid " + key);
+        var k = name + "/" + key;
+        if (!cgrid.has(k)) {
+          var p = loadValues(BASE + "climo/" + name + "/" + m.grids[key] + "?v=" + (m.version || 1), m.offset, m.scale, m.nodata);
+          p.catch(function () { cgrid.delete(k); });
+          cgrid.set(k, p);
+          while (cgrid.size > 4) cgrid.delete(cgrid.keys().next().value);
+        }
+        return cgrid.get(k).then(function (g) { return { m: m, g: g }; });
+      });
     };
     api.frame = function (m, field, fh) {
       var k = m.model + "/" + m.run + "/" + (m.generated || "") + "/" + field + "/" + fh;
