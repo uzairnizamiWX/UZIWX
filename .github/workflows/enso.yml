@@ -1,0 +1,31 @@
+# ENSO status and forecasts from NOAA CPC, daily; each new monthly forecast issue is archived for the
+# "how the forecast has changed" chart. Writes models/enso/ in R2.
+name: enso
+on:
+  schedule:
+    - cron: "11 15 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: enso, cancel-in-progress: false }
+jobs:
+  enso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow boto3
+      - name: Build
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          python scripts/enso/enso.py --out "$OUT"
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: enso-output, path: out, retention-days: 3 }

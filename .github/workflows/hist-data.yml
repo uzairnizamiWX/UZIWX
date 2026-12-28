@@ -1,0 +1,41 @@
+# History layers: SPC storm reports and HURDAT2 hurricane tracks (with ENSO phase and landfall return periods).
+# Full rebuild on the 2nd of each month (and on demand); this year's preliminary storm reports every Monday.
+name: hist-data
+on:
+  schedule:
+    - cron: "23 9 2 * *"     # monthly full rebuild
+    - cron: "41 10 * * 1"    # weekly: last 10 days of preliminary reports
+  workflow_dispatch:
+    inputs:
+      mode: { description: "full or recent", default: "full" }
+permissions:
+  contents: read
+concurrency: { group: hist-data, cancel-in-progress: false }
+jobs:
+  hist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow boto3
+      - name: Build
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          MODE="${{ github.event.inputs.mode || '' }}"
+          if [ -z "$MODE" ]; then if [ "${{ github.event.schedule }}" = "41 10 * * 1" ]; then MODE=recent; else MODE=full; fi; fi
+          if [ "$MODE" = "recent" ]; then
+            python scripts/hist/spc.py --out "$OUT" --recent-days 10
+          else
+            python scripts/hist/spc.py --out "$OUT"
+            python scripts/hist/hurdat.py --out "$OUT"
+          fi
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: hist-output, path: out, retention-days: 3 }
