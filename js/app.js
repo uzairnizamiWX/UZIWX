@@ -157,7 +157,8 @@
   var tileStats = {};
   function layerOf(sid) { return sid.replace(/_s[ab]$/, ""); }
   map.on("error", function (e) {
-    var sid = e && e.sourceId; if (!sid) return;
+    var sid = e && e.sourceId;
+    if (!sid) { if (window.console && e && e.error) console.warn("[UziWx] map error:", e.error.message || e.error); return; }   // e.g. a layer style the map rejected
     var id = layerOf(sid), def = DEF[id]; if (!def) return;
     var msg = (e.error && (e.error.message || e.error.status)) || "unknown";
     if (window.console) console.warn("[UziWx] " + (def.vector ? "data" : "tile") + " error on layer " + id + ":", msg, e.error && e.error.url ? e.error.url : "");
@@ -376,7 +377,7 @@
           "circle-opacity": o, "circle-stroke-color": "#ffffff", "circle-stroke-width": ["case", ["==", ["get", "sig"], 1], 1.2, 0] }; } }
     ],
     hist_hur: [
-      { id: "hur_l", type: "line", paint: function (o) { return { "line-color": ["match", ["get", "cat"], 0, "#5ebaff", 0.5, "#00faf4", 1, "#ffffcc", 2, "#ffe775", 3, "#ffc140", 4, "#ff8f20", 5, "#ff6060", "#cccccc"],
+      { id: "hur_l", type: "line", paint: function (o) { return { "line-color": ["step", ["coalesce", ["get", "maxkt"], 0], "#5ebaff", 34, "#00faf4", 64, "#ffffcc", 83, "#ffe775", 96, "#ffc140", 113, "#ff8f20", 137, "#ff6060"],
         "line-width": ["case", [">=", ["get", "cat"], 3], 2, 1.1], "line-opacity": o }; } }
     ],
     hist_fire: [
