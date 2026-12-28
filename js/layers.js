@@ -169,6 +169,20 @@
       note: ""
     },
     {
+      id: "cmp", group: "model", name: "Compare and trend", src: "models", on: false, opacity: 0.85,
+      gridded: { compare: true, model: "gfs", field: "d", palette: "diff_mslp" }, legendTitle: "Difference", hoverLabel: "Difference",
+      note: "ECMWF minus GFS at the same time, or how the latest run changed from an earlier one. Warm or green: higher or wetter; cool or brown: lower or drier."
+    },
+    {
+      id: "rp", group: "model", name: "Rain vs return period (US)", src: "atlas14", on: false, opacity: 0.85,
+      gridded: { rp: true, model: "gfs", field: "rp", palette: "rp" }, legendTitle: "24 h rain as a return period (years)", hoverLabel: "24 h rain",
+      note: "Model rain over the 24 h ending at the selected time, ranked against NOAA Atlas 14 24-hour depths (1 to 100-year, averaged to 0.25°). A screening signal for flood risk, not a hydrologic analysis. Contiguous US only."
+    },
+    {
+      id: "tc", group: "model", name: "Cyclone tracks: ECMWF ensemble and GFS", src: "models_tc", on: false, opacity: 0.9, vector: true, timeline: true,
+      note: "Forecast tracks for the Atlantic and Pacific basins: ECMWF deterministic (white) and its 50 ensemble members (violet), GFS (blue). Includes developing lows not yet named. Dots: intensity; ring: position at the selected time. Updated every 6 h."
+    },
+    {
       id: "hrrr_refd", group: "model", name: "HRRR simulated radar", src: "iem_tiles", on: false, opacity: 0.75,
       time: { kind: "forecast", step: 60, maxH: 18 }, legend: "dbz",
       url: function (t, c) {

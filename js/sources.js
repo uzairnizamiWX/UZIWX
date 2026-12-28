@@ -17,6 +17,34 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "models_tc",
+      "name": "Model cyclone tracks (ECMWF, GFS)",
+      "owner": "ECMWF tropical cyclone track archive (AWS) and NHC model guidance a-decks",
+      "region": "NA",
+      "kind": "pipeline",
+      "url": "data/models/tc/latest.json",
+      "refresh_sec": 1800,
+      "license": "ECMWF: CC BY 4.0; NHC: US public domain",
+      "attribution": "Cyclone tracks: contains modified ECMWF open data (CC BY 4.0); GFS tracker via NHC",
+      "docs": "https://confluence.ecmwf.int/display/FUG/Tropical+cyclone+track+archive",
+      "note": "Built every 6 h by .github/workflows/tc-tracks.yml into models/tc/latest.json.",
+      "phase": 1
+    },
+    {
+      "id": "atlas14",
+      "name": "NOAA Atlas 14 return periods",
+      "owner": "NWS Hydrometeorological Design Studies Center (HDSC)",
+      "region": "US",
+      "kind": "pipeline",
+      "url": "data/models/climo/atlas14/",
+      "refresh_sec": 0,
+      "license": "US public domain",
+      "attribution": "Return periods: NOAA Atlas 14 (NWS HDSC)",
+      "docs": "https://hdsc.nws.noaa.gov/pfds/",
+      "note": "24-hour partial-duration depths, 1 to 100-year, averaged to the 0.25-degree model grid by .github/workflows/climo-atlas14.yml (run once).",
+      "phase": 1
+    },
+    {
       "id": "models_ecmwf",
       "name": "UziWx model data (ECMWF)",
       "owner": "UziWx pipeline from ECMWF IFS open data (Google Cloud mirror, fallback data.ecmwf.int)",

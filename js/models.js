@@ -38,6 +38,38 @@
       [1500, 246, 162, 42, 215], [2000, 236, 102, 32, 220], [2500, 216, 42, 32, 225], [3000, 172, 22, 42, 225], [3500, 202, 42, 152, 225],
       [4000, 162, 42, 202, 230], [5000, 122, 62, 222, 230], [6000, 232, 202, 255, 235]] })
   };
+  // Difference palettes for compare and trend: symmetric bins, clear near zero.
+  // Precipitation and moisture use brown (less) to green (more); the rest blue (lower) to red (higher).
+  var DIFF = { mslp: [1, 2, 4, 6, 10, 16], z500: [1, 2, 4, 6, 10, 16], gust: [5, 10, 15, 20, 30, 40],
+    apcp: [0.1, 0.25, 0.5, 1, 2, 3], pwat: [0.1, 0.2, 0.3, 0.5, 0.75, 1], mucape: [250, 500, 1000, 1500, 2000, 3000] };
+  var COOL = [[198, 219, 239], [158, 202, 225], [107, 174, 214], [66, 146, 198], [33, 113, 181], [8, 69, 148]];
+  var WARM = [[253, 212, 158], [253, 187, 132], [252, 141, 89], [239, 101, 72], [215, 48, 31], [153, 0, 0]];
+  var DRY = [[223, 194, 125], [207, 165, 90], [191, 129, 45], [160, 100, 30], [140, 81, 10], [100, 56, 8]];
+  var WET = [[199, 234, 229], [128, 205, 193], [53, 151, 143], [1, 133, 113], [1, 102, 94], [0, 60, 48]];
+  Object.keys(DIFF).forEach(function (f) {
+    var t = DIFF[f], neg = /apcp|pwat/.test(f) ? DRY : COOL, pos = /apcp|pwat/.test(f) ? WET : WARM, st = [];
+    st.push([-1e9].concat(neg[5], [215]));
+    for (var i = 5; i >= 1; i--) st.push([-t[i]].concat(neg[i - 1], [200]));
+    st.push([-t[0], 0, 0, 0, 0]);
+    for (var j = 0; j < 6; j++) st.push([t[j]].concat(pos[j], [j === 5 ? 215 : 200]));
+    PALETTES["diff_" + f] = { step: true, clampLow: true, diverging: true, stops: st };
+  });
+
+  // Return-period classes for 24 h rain: value = largest ARI (years) whose depth the rain reaches.
+  PALETTES.rp = { step: true, units: "yr", stops: [[1, 155, 231, 255, 190], [2, 76, 201, 240, 205], [5, 255, 214, 10, 215],
+    [10, 255, 159, 28, 220], [25, 247, 37, 133, 225], [50, 181, 23, 158, 230], [100, 255, 255, 255, 235]] };
+  function classifyRP(rain, pf, aris, minRain) {
+    var out = new Float32Array(rain.length);
+    for (var i = 0; i < rain.length; i++) {
+      var r = rain[i], c = NaN;
+      if (r === r && r >= minRain) {
+        for (var k = 0; k < aris.length; k++) { var d = pf[k][i]; if (d === d && r >= d) c = aris[k]; }
+      }
+      out[i] = c;
+    }
+    return out;
+  }
+
   // Colour for value v: stepped palettes pick the bin; plain arrays of stops interpolate.
   function colourAt(pal, v) {
     if (!(v === v)) return null;
@@ -173,7 +205,7 @@
     return bd <= gap * 1800000 ? hs[best] : null;
   };
 
-  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema, hourFor: hourFor };
+  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema, hourFor: hourFor, classifyRP: classifyRP };
 
   // ---------- browser layer controller ----------
   if (typeof window !== "undefined") {
@@ -190,21 +222,59 @@
       }
       return manifests[model];
     };
-    api.reload = function (model) { delete manifests[model]; };
+    api.reload = function (model) { delete manifests[model]; delete runLists[model]; };
+    // Kept runs (oldest first) and the manifest of any one of them, for the trend view.
+    var runLists = {}, runManifests = {};
+    api.runs = function (model) {
+      if (!runLists[model]) {
+        runLists[model] = fetch(BASE + model + "/runs.json", { cache: "no-cache" })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .then(function (j) { return (j.runs || []).map(function (x) { return x.run; }); })
+          .catch(function (e) { delete runLists[model]; throw e; });
+      }
+      return runLists[model];
+    };
+    api.manifestFor = function (model, run) {
+      var k = model + "/" + run;
+      if (!runManifests[k]) {
+        runManifests[k] = fetch(BASE + model + "/" + run + "/manifest.json?v=" + run)
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .catch(function (e) { delete runManifests[k]; throw e; });
+      }
+      return runManifests[k];
+    };
 
-    api.frame = function (m, field, fh) {
-      var k = m.model + "/" + m.run + "/" + (m.generated || "") + "/" + field + "/" + fh;
-      if (frames.has(k)) { var hit = frames.get(k); frames.delete(k); frames.set(k, hit); return hit; }
-      var f = m.fields[field];
-      var p = fetch(BASE + m.model + "/" + m.run + "/" + field + "/f" + String(fh).padStart(3, "0") + ".png?v=" + encodeURIComponent(m.generated || m.run))
+    // Any value-encoded PNG (model frame or climatology grid) -> {w, h, vals}
+    function loadValues(url, offset, scale, nodata) {
+      return fetch(url)
         .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
         .then(function (b) { return createImageBitmap(b); })
         .then(function (bmp) {
           var c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
           var ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
-          var px = ctx.getImageData(0, 0, c.width, c.height).data;
-          return { w: c.width, h: c.height, vals: decodeRGBA(px, c.width, c.height, f.offset, f.scale, f.nodata) };
+          return { w: c.width, h: c.height, vals: decodeRGBA(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, offset, scale, nodata) };
         });
+    }
+    // Climatology grids (e.g. "atlas14"): manifest plus every grid, loaded once.
+    var climos = {};
+    api.climo = function (name) {
+      if (!climos[name]) {
+        climos[name] = fetch(BASE + "climo/" + name + "/manifest.json")
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .then(function (m) {
+            var keys = Object.keys(m.grids);
+            return Promise.all(keys.map(function (k) { return loadValues(BASE + "climo/" + name + "/" + m.grids[k] + "?v=" + (m.version || 1), m.offset, m.scale, m.nodata); }))
+              .then(function (gs) { var out = {}; keys.forEach(function (k, i) { out[k] = gs[i]; }); return { m: m, grids: out }; });
+          })
+          .catch(function (e) { delete climos[name]; throw e; });
+      }
+      return climos[name];
+    };
+    api.frame = function (m, field, fh) {
+      var k = m.model + "/" + m.run + "/" + (m.generated || "") + "/" + field + "/" + fh;
+      if (frames.has(k)) { var hit = frames.get(k); frames.delete(k); frames.set(k, hit); return hit; }
+      var f = m.fields[field];
+      var p = loadValues(BASE + m.model + "/" + m.run + "/" + field + "/f" + String(fh).padStart(3, "0") + ".png?v=" + encodeURIComponent(m.generated || m.run), f.offset, f.scale, f.nodata);
       p.catch(function () { frames.delete(k); });
       frames.set(k, p);
       while (frames.size > MAXCACHE) frames.delete(frames.keys().next().value);

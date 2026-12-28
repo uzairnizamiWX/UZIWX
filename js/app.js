@@ -30,7 +30,7 @@
   var order = readPref("order2", null);
   if (order) order = order.filter(function (id) { return DEF[id]; });
   if (!order || order.length !== CAT.layers.length || order.some(function (id) { return !DEF[id]; })) {
-    order = ["nws_alerts", "eccc_alerts", "quakes", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
+    order = ["nws_alerts", "eccc_alerts", "quakes", "tc", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
       "mrms_p24", "gdps_ptype", "gdps_tt", "goes_ir13", "goes_wv09", "goes_e_ir", "goes_w_ir", "goes_e_nc", "goes_w_nc"];
     CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
   }
@@ -185,7 +185,7 @@
   }
 
   // ---------- time ----------
-  function anyGridOn() { return CAT.layers.some(function (l) { return l.gridded && l._on; }); }
+  function anyGridOn() { return CAT.layers.some(function (l) { return (l.gridded || l.timeline) && l._on; }); }
   // Timeline: 3 h ago to 18 h ahead; extended to 7 days in 3-hourly steps when a model layer is on.
   function buildFrames() {
     var now = Date.now(), f = [], base = U.floorTo(now, 10);
@@ -329,6 +329,20 @@
       { id: "spc_fill", type: "fill", paint: function (o) { return { "fill-color": ["get", "_col"], "fill-opacity": o }; } },
       { id: "spc_line", type: "line", paint: function () { return { "line-color": ["get", "_col"], "line-width": 1.4 }; } }
     ],
+    tc: [
+      { id: "tc_ens", type: "line", filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "kind"], "ens"]],
+        paint: function (o) { return { "line-color": "#b45cff", "line-opacity": 0.28 * o, "line-width": 1 }; } },
+      { id: "tc_det", type: "line", filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "kind"], "det"]],
+        paint: function (o) { return { "line-color": ["case", ["==", ["get", "model"], "GFS"], "#4fb3e8", "#ffffff"], "line-opacity": o,
+          "line-width": 2.2, "line-dasharray": ["case", ["get", "genesis"], ["literal", [2, 1.5]], ["literal", [1, 0]]] }; } },
+      { id: "tc_pts", type: "circle", filter: ["==", ["geometry-type"], "Point"],
+        paint: function (o) { return { "circle-radius": ["case", ["==", ["%", ["get", "lead_h"], 24], 0], 4.5, 2.5],
+          "circle-color": ["match", ["get", "cat"], "TD", "#5ebaff", "TS", "#00faf4", "C1", "#ffffcc", "C2", "#ffe775", "C3", "#ffc140", "C4", "#ff8f20", "C5", "#ff6060", "#cccccc"],
+          "circle-opacity": o, "circle-stroke-color": ["case", ["==", ["get", "model"], "GFS"], "#4fb3e8", "#ffffff"], "circle-stroke-width": 0.8 }; } },
+      { id: "tc_now", type: "circle", source: "tc_now",
+        paint: function (o) { return { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["case", ["==", ["get", "model"], "GFS"], "#4fb3e8", "#ffffff"],
+          "circle-stroke-width": 2.5, "circle-stroke-opacity": o }; } }
+    ],
     quakes: [
       { id: "quakes_c", type: "circle", paint: function (o) {
         return { "circle-radius": ["+", 3, ["*", 2.2, ["coalesce", ["get", "mag"], 0]]], "circle-color": "#ff7a1a", "circle-opacity": o,
@@ -340,7 +354,10 @@
     Object.keys(VEC).forEach(function (id) {
       if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: state.data[id] || { type: "FeatureCollection", features: [] }, attribution: SRC[DEF[id].src].attribution });
       VEC[id].forEach(function (v) {
-        if (!map.getLayer(v.id)) map.addLayer({ id: v.id, type: v.type, source: id, paint: v.paint(DEF[id]._op) }, anchor);
+        if (v.source && !map.getSource(v.source)) map.addSource(v.source, { type: "geojson", data: state.data[v.source] || { type: "FeatureCollection", features: [] } });
+        var spec = { id: v.id, type: v.type, source: v.source || id, paint: v.paint(DEF[id]._op) };
+        if (v.filter) spec.filter = v.filter;
+        if (!map.getLayer(v.id)) map.addLayer(spec, anchor);
       });
     });
   }
@@ -465,6 +482,8 @@
     if (!def._on) { setGridVisible(def, false); state.lstat[def.id] = null; return; }
     if (!window.WXModels) { state.lstat[def.id] = { cls: "bad", txt: "model code missing" }; return; }
     var t = curT();
+    if (def.gridded.compare) { applyCompare(def, gs, my, t); return; }
+    if (def.gridded.rp) { applyRP(def, gs, my, t); return; }
     WXModels.manifest(def.gridded.model).then(function (m) {
       if (my !== gs.token) return;
       setHealth(def.src, "ok", m.model.toUpperCase() + " " + m.run.slice(8) + "z run");
@@ -491,6 +510,148 @@
       setHealth(def.src, "bad", "no model data (" + (e && e.message ? e.message : "error") + ")");
     });
   }
+  // ---------- compare and trend (difference maps) ----------
+  var CMP_FIELDS = { mslp: "Sea-level pressure", z500: "500 mb height", gust: "Wind gust", apcp: "Total precipitation", pwat: "Precipitable water", mucape: "Most-unstable CAPE" };
+  state.cmp = (function () { try { return JSON.parse(localStorage.getItem("wx.cmp")) || null; } catch (e) { return null; } })() || { field: "mslp", mode: "models", back: 1 };
+  function saveCmp() { try { localStorage.setItem("wx.cmp", JSON.stringify(state.cmp)); } catch (e) { /* private mode */ } }
+  function cmpLabel() {
+    var c = state.cmp;
+    return c.mode === "models" ? "ECMWF minus GFS" : (c.mode === "trend_gfs" ? "GFS" : "ECMWF") + " change vs " + (c.back * 12) + " h earlier run";
+  }
+  function cmpNa(def, gs, txt) { setGridVisible(def, false); gs.fr = null; state.lstat[def.id] = { cls: "na", txt: txt }; renderStatus(def.id); renderTime(); }
+  function applyCompare(def, gs, my, t) {
+    var c = state.cmp, f = c.field, pA, pB;
+    def.gridded.palette = "diff_" + f;
+    def.hoverLabel = cmpLabel();
+    def.legendTitle = CMP_FIELDS[f] + ": " + cmpLabel();
+    if (c.mode === "models") { pA = WXModels.manifest("ecmwf"); pB = WXModels.manifest("gfs"); }
+    else {
+      var model = c.mode === "trend_gfs" ? "gfs" : "ecmwf";
+      pA = WXModels.manifest(model);
+      pB = pA.then(function (mA) {
+        return WXModels.runs(model).then(function (runs) {
+          var i = runs.indexOf(mA.run) - c.back;
+          if (runs.indexOf(mA.run) < 0 || i < 0) { var e = new Error("needs an earlier run"); e.na = "earlier run not kept yet (fills in over the next runs)"; throw e; }
+          return WXModels.manifestFor(model, runs[i]);
+        }, function () { var e = new Error("no run list"); e.na = "trend starts after the next model run"; throw e; });
+      });
+    }
+    state.lstat[def.id] = { cls: "", txt: "loading" }; renderStatus(def.id); renderLegend();
+    Promise.all([pA, pB]).then(function (ms) {
+      if (my !== gs.token || !def._on) return;
+      var mA = ms[0], mB = ms[1];
+      if (!mA.fields[f] || !mB.fields[f]) return cmpNa(def, gs, "field not in both runs yet");
+      var hA = WXModels.hourFor(mA, f, t), hB = WXModels.hourFor(mB, f, t);
+      if (hA === null || hB === null) return cmpNa(def, gs, "no data at this time in both");
+      return Promise.all([WXModels.frame(mA, f, hA), WXModels.frame(mB, f, hB)]).then(function (fr) {
+        if (my !== gs.token || !def._on) return;
+        var a = fr[0], b = fr[1];
+        if (a.w !== b.w || a.h !== b.h) return cmpNa(def, gs, "grids differ (resolution changed)");
+        var vals = new Float32Array(a.vals.length);
+        for (var i = 0; i < vals.length; i++) vals[i] = a.vals[i] - b.vals[i];
+        var d = { w: a.w, h: a.h, vals: vals }, g = WXModels.grid(mA.domain, d.w, d.h);
+        gs.url = WXModels.render(d, "diff_" + f); gs.corners = g.corners; gs.vec = { lines: EMPTY, points: EMPTY }; gs.fr = d;
+        gs.m = { domain: mA.domain, fields: { d: { units: mA.fields[f].units, decimals: mA.fields[f].decimals } } };
+        map.getSource(def.id + "_gsrc").updateImage({ url: gs.url, coordinates: gs.corners });
+        map.getSource(def.id + "_gvec").setData(EMPTY); map.getSource(def.id + "_gpts").setData(EMPTY);
+        setGridVisible(def, true);
+        var lab = c.mode === "models" ? "EC " + mA.run.slice(8) + "z +" + hA + " h − GFS " + mB.run.slice(8) + "z +" + hB + " h"
+          : mA.run.slice(6, 8) + "/" + mA.run.slice(8) + "z +" + hA + " h − " + mB.run.slice(6, 8) + "/" + mB.run.slice(8) + "z +" + hB + " h";
+        state.lstat[def.id] = { cls: "", txt: lab }; renderStatus(def.id); renderTime();
+      });
+    }).catch(function (e) {
+      if (my !== gs.token) return;
+      if (e && e.na) return cmpNa(def, gs, e.na);
+      setGridVisible(def, false); state.lstat[def.id] = { cls: "bad", txt: "model data missing" }; renderStatus(def.id);
+    });
+  }
+  // ---------- rain vs return period (NOAA Atlas 14) ----------
+  state.rp = (function () { try { return JSON.parse(localStorage.getItem("wx.rp")) || null; } catch (e) { return null; } })() || { model: "gfs" };
+  function applyRP(def, gs, my, t) {
+    var model = state.rp.model, name = model === "gfs" ? "GFS" : "ECMWF";
+    def.hoverLabel = name + " 24 h rain";
+    def.legendTitle = name + " 24 h rain as a return period (years)";
+    state.lstat[def.id] = { cls: "", txt: "loading" }; renderStatus(def.id); renderLegend();
+    Promise.all([WXModels.manifest(model), WXModels.climo("atlas14")]).then(function (r) {
+      if (my !== gs.token || !def._on) return;
+      var m = r[0], cl = r[1];
+      setHealth("atlas14", "ok", cl.m.aris.length + " return periods");
+      if (!m.fields.apcp) return cmpNa(def, gs, "no precipitation in this run yet");
+      var h1 = WXModels.hourFor(m, "apcp", t);
+      if (h1 === null || h1 === 0) return cmpNa(def, gs, h1 === 0 ? "no rain total at hour 0" : "no data at this time");
+      var h0 = h1 >= 24 ? WXModels.hourFor(m, "apcp", t - 24 * 3600000) : 0;
+      if (h0 === null) return cmpNa(def, gs, "no data 24 h earlier");
+      return Promise.all([WXModels.frame(m, "apcp", h1), WXModels.frame(m, "apcp", h0)]).then(function (fr) {
+        if (my !== gs.token || !def._on) return;
+        var a = fr[0], b = fr[1], g0 = cl.grids[String(cl.m.aris[0])];
+        if (a.w !== g0.w || a.h !== g0.h) return cmpNa(def, gs, "grid differs from the return-period grid");
+        var rain = new Float32Array(a.vals.length);
+        for (var i = 0; i < rain.length; i++) rain[i] = Math.max(0, a.vals[i] - b.vals[i]);
+        var pf = cl.m.aris.map(function (k) { return cl.grids[String(k)].vals; });
+        var cls = WXModels.classifyRP(rain, pf, cl.m.aris, 0.1);
+        var d = { w: a.w, h: a.h, vals: cls }, g = WXModels.grid(m.domain, d.w, d.h);
+        gs.url = WXModels.render(d, "rp"); gs.corners = g.corners; gs.vec = { lines: EMPTY, points: EMPTY }; gs.fr = d;
+        gs.m = { domain: m.domain, fields: { rp: { units: "yr", decimals: 0 } } };
+        gs.rp = { rain: rain, pf: pf, aris: cl.m.aris, partial: h1 < 24, w: d.w, h: d.h, domain: m.domain };
+        map.getSource(def.id + "_gsrc").updateImage({ url: gs.url, coordinates: gs.corners });
+        map.getSource(def.id + "_gvec").setData(EMPTY); map.getSource(def.id + "_gpts").setData(EMPTY);
+        setGridVisible(def, true);
+        state.lstat[def.id] = { cls: "", txt: name + " " + m.run.slice(8) + "z, rain " + (h1 < 24 ? "0 to " + h1 : (h1 - 24) + " to " + h1) + " h" };
+        renderStatus(def.id); renderTime();
+      });
+    }).catch(function (e) {
+      if (my !== gs.token) return;
+      setGridVisible(def, false);
+      state.lstat[def.id] = { cls: "bad", txt: /climo|HTTP 404/.test(String(e && e.message)) ? "return periods not built yet" : "data missing" }; renderStatus(def.id);
+      setHealth("atlas14", "bad", "return-period grids missing (run climo-atlas14 once)");
+    });
+  }
+  function rpHover(gs, lon, lat) {
+    var R = gs.rp; if (!R) return null;
+    var p = WXModels.grid(R.domain, R.w, R.h).toPixel(lon, lat), x = Math.round(p[0]), y = Math.round(p[1]);
+    if (x < 0 || y < 0 || x >= R.w || y >= R.h) return null;
+    var i = y * R.w + x, r = R.rain[i]; if (!(r === r)) return null;
+    var lo = null, hi = null;
+    R.aris.forEach(function (a, k) { var d = R.pf[k][i]; if (!(d === d)) return; if (r >= d) lo = [a, d]; else if (!hi) hi = [a, d]; });
+    if (!lo && !hi) return r.toFixed(2) + " in (outside Atlas 14)";
+    return r.toFixed(2) + " in" + (R.partial ? " (since run start)" : "") +
+      (lo ? ", above " + lo[0] + "-yr (" + lo[1].toFixed(2) + " in)" : "") +
+      (hi ? ", below " + hi[0] + "-yr (" + hi[1].toFixed(2) + " in)" : ", above all (100-yr+)");
+  }
+  function rpControls() {
+    return '<div class="cmpctl"><div class="seg" id="rpModel">' + [["gfs", "GFS"], ["ecmwf", "ECMWF"]].map(function (m) {
+      return '<button type="button" data-m="' + m[0] + '"' + (m[0] === state.rp.model ? ' class="on"' : "") + ">" + m[1] + "</button>"; }).join("") + "</div></div>";
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#rpModel button"); if (!b) return;
+    state.rp.model = b.getAttribute("data-m"); try { localStorage.setItem("wx.rp", JSON.stringify(state.rp)); } catch (err) { /* private mode */ }
+    if (!DEF.rp._on) { setLayerOn(DEF.rp, true); return; }
+    applyGridded(DEF.rp); renderPanel(); renderLegend();
+  });
+  function cmpControls() {
+    var c = state.cmp;
+    return '<div class="cmpctl">' +
+      '<label>Field <select id="cmpField">' + Object.keys(CMP_FIELDS).map(function (k) { return '<option value="' + k + '"' + (k === c.field ? " selected" : "") + ">" + CMP_FIELDS[k] + "</option>"; }).join("") + "</select></label>" +
+      '<div class="seg" id="cmpMode">' + [["models", "ECMWF − GFS"], ["trend_gfs", "GFS trend"], ["trend_ecmwf", "ECMWF trend"]].map(function (m) {
+        return '<button type="button" data-m="' + m[0] + '"' + (m[0] === c.mode ? ' class="on"' : "") + ">" + m[1] + "</button>"; }).join("") + "</div>" +
+      (c.mode === "models" ? "" : '<label>Compare latest with <select id="cmpBack">' + [1, 2, 3].map(function (n) {
+        return '<option value="' + n + '"' + (n === c.back ? " selected" : "") + ">run " + n * 12 + " h earlier</option>"; }).join("") + "</select></label>") +
+      "</div>";
+  }
+  function cmpChanged() {
+    saveCmp();
+    if (!DEF.cmp._on) { setLayerOn(DEF.cmp, true); return; }
+    applyGridded(DEF.cmp); renderPanel(); renderLegend();
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.id === "cmpField") { state.cmp.field = e.target.value; cmpChanged(); }
+    else if (e.target.id === "cmpBack") { state.cmp.back = +e.target.value; cmpChanged(); }
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#cmpMode button"); if (!b) return;
+    state.cmp.mode = b.getAttribute("data-m"); cmpChanged();
+  });
+
   // Hover readout for model layers
   var hov = document.createElement("div"); hov.className = "hoverval"; hov.hidden = true; $("map").parentNode.appendChild(hov);
   map.on("mousemove", function (e) {
@@ -498,8 +659,11 @@
     CAT.layers.forEach(function (def) {
       var gs = def.gridded && def._on && state.grid[def.id];
       if (!gs || !gs.fr) return;
+      if (def.gridded.rp) { var rt = rpHover(gs, e.lngLat.lng, e.lngLat.lat); if (rt) bits.push(esc(def.hoverLabel) + ": <b>" + esc(rt) + "</b>"); return; }
       var v = WXModels.valueAt(gs.fr, gs.m, e.lngLat.lng, e.lngLat.lat);
-      if (v !== null) var fm = gs.m.fields[def.gridded.field]; bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>");
+      if (v === null) return;
+      var fm = gs.m.fields[def.gridded.field];
+      bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>");
     });
     if (!bits.length) { hov.hidden = true; return; }
     hov.innerHTML = bits.join("<br>"); hov.hidden = false;
@@ -524,7 +688,7 @@
       "?version=1.3.0&service=WMS&request=GetLegendGraphic&sld_version=1.1.0&format=image/png&layer=" + encodeURIComponent(l.wmsLayer) +
       (l.wmsStyle ? "&style=" + encodeURIComponent(l.wmsStyle) : "")) + '">' : "";
   }
-  var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "GFS (NOAA)": /^GFS/, "ECMWF": /^ECMWF/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
+  var SUB = { obs: { "Radar": /^Radar|MRMS/, "Satellite": /^Satellite/, "Other": /./ }, model: { "GFS (NOAA)": /^GFS/, "ECMWF": /^ECMWF/, "Compare and risk": /^Compare|^Rain vs/, "Tropical": /^Cyclone/, "HRRR": /^HRRR/, "Canadian": /Canadian/, "Other": /./ } };
   // Inside a model section the model name is already the heading: "GFS total precipitation" -> "Total precipitation".
   function shortName(l, inGroup) {
     var n = l.name.replace(/^(Radar|Satellite): /, "");
@@ -551,6 +715,7 @@
           return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(shortName(l, fold)) + '</label>' +
             '<span class="sw"><input type="checkbox" id="chk-' + l.id + '"' + (l._on ? " checked" : "") + ' aria-label="' + esc(l.name) + '"><i></i></span>' +
             (l.note || state.lstat[l.id] ? '<div class="meta"><span class="st" id="st-' + l.id + '"></span>' + (l.note ? '<span>' + esc(l.note) + "</span>" : "") + "</div>" : '<span class="st" id="st-' + l.id + '" hidden></span>') +
+            (l.id === "cmp" ? cmpControls() : l.id === "rp" ? rpControls() : "") +
             "</div>";
         }).join("") + (fold ? "</details>" : "");
       });
@@ -595,7 +760,7 @@
     def._on = on; persistLayers();
     if (def._on && def.time && (def.time.kind === "wms" || def.wmsLayer === "auto") && !state.probe[def.id]) probe(def);
     if (def._on && def.id === "hrrr_refd" && !U.hrrr) probeHRRR();
-    if (def.gridded) rebuildFramesKeepTime();
+    if (def.gridded || def.timeline) rebuildFramesKeepTime();
     applyLayer(def); applyOrder(); renderPanel(); renderLegend(); renderTime();
   }
   document.addEventListener("change", function (e) {
@@ -733,7 +898,7 @@
         var bins = pal.stops, every = bins.length > 14 ? 3 : 2;
         var cells = bins.map(function (s, i) {
           var txt = s[0] < -1e8 ? "" : String(s[0]).replace(/^0\./, ".");
-          return "<span class='lgbin' title='" + (s[0] < -1e8 ? "below " + bins[1][0] : "from " + s[0]) + "'><i style='background:rgba(" + s[1] + "," + s[2] + "," + s[3] + "," + Math.max(s[4], 150) / 255 + ")'></i>" +
+          return "<span class='lgbin' title='" + (s[0] < -1e8 ? "below " + bins[1][0] : "from " + s[0]) + "'><i style='" + (s[4] === 0 ? "background:transparent;box-shadow:inset 0 0 0 1px var(--line)" : "background:rgba(" + s[1] + "," + s[2] + "," + s[3] + "," + Math.max(s[4], 150) / 255 + ")") + "'></i>" +
             "<em>" + (i % every === 0 || i === bins.length - 1 ? txt : "") + "</em></span>";
         }).join("");
         parts.push("<b>" + esc(l.legendTitle || l.name) + "</b><div class='lgsteps'>" + cells + "</div>");
@@ -746,6 +911,11 @@
     });
     if ((DEF.nexrad._on || DEF.hrrr_refd._on)) parts.push("<b>Reflectivity (dBZ)</b>" + [["#04e9e7", "5–20"], ["#01c501", "20–35"], ["#fdf802", "35–45"], ["#fd9500", "45–55"], ["#fd0000", "55–65"], ["#f800fd", "65+"]]
       .map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join(""));
+    if (DEF.tc && DEF.tc._on) parts.push("<b style='margin-top:8px'>Cyclone tracks</b>" +
+      "<div><i style='background:#ffffff'></i>ECMWF deterministic</div><div><i style='background:#b45cff;opacity:.6'></i>ECMWF ensemble members</div>" +
+      "<div><i style='background:#4fb3e8'></i>GFS</div><div class='muted'>Dashed: developing low, not yet named</div>" +
+      "<div class='lgsteps'>" + [["TD", "#5ebaff"], ["TS", "#00faf4"], ["1", "#ffffcc"], ["2", "#ffe775"], ["3", "#ffc140"], ["4", "#ff8f20"], ["5", "#ff6060"]]
+        .map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.spc._on) parts.push("<b style='margin-top:8px'>SPC day 1 risk</b>" + Object.keys(SPC_COLORS).map(function (k) { return "<div><i style='background:" + SPC_COLORS[k] + "'></i>" + k + "</div>"; }).join(""));
     $("legend").innerHTML = parts.join(""); $("legend").hidden = !parts.length;
   }
@@ -760,7 +930,7 @@
     $("tSub").textContent = d.toISOString().slice(11, 16) + " UTC" + (na ? " · " + na + " layer" + (na > 1 ? "s" : "") + " without data at this time" : "");
     $("tSlider").value = state.idx;
   }
-  function setIdx(i) { state.idx = Math.max(0, Math.min(state.frames.length - 1, i)); CAT.layers.forEach(function (l) { if (!l.vector) applyLayer(l); }); renderTime(); }
+  function setIdx(i) { state.idx = Math.max(0, Math.min(state.frames.length - 1, i)); CAT.layers.forEach(function (l) { if (!l.vector) applyLayer(l); }); if (DEF.tc._on) updateTcNow(); renderTime(); }
   $("tSlider").addEventListener("input", function () { setIdx(+this.value); });
   $("nowBtn").addEventListener("click", function () { stop(); buildFrames(); setIdx(state.nowIdx); });
   function stop() { if (state.playing) { clearInterval(state.playing); state.playing = null; } $("playBtn").textContent = "▶"; $("playBtn").setAttribute("aria-label", "Play animation"); }
@@ -817,6 +987,33 @@
       (j.features || []).forEach(function (f) { var p = f.properties || (f.properties = {}); p._col = p.fill || SPC_COLORS[p.LABEL] || "#888"; });
       setVectorData("spc", j); setHealth("spc_day1", "ok", (j.features || []).length + " areas");
     }).catch(function () { /* CORS may block: health panel shows it */ });
+  }
+  function loadTC() {
+    return getJSON("models_tc", SRC.models_tc.url + "?t=" + Math.floor(Date.now() / 600000)).then(function (j) {
+      setVectorData("tc", j); state.tcTracks = (j.features || []).filter(function (f) { return f.geometry.type === "Point"; });
+      var st = (j.properties && j.properties.storms) || [];
+      setHealth("models_tc", "ok", st.length ? st.length + " systems" : "no systems right now");
+      DEF.tc.note = st.length ? "Now: " + st.map(function (s) { return s.model + " " + s.storm + (s.name ? " " + s.name : "") + (s.genesis ? " (developing)" : ""); }).join(", ") + ". " + DEF.tc.note.replace(/^Now: [^.]*\. /, "")
+        : DEF.tc.note.replace(/^Now: [^.]*\. /, "");
+      updateTcNow();
+    }).catch(function () {});
+  }
+  // Ring at each deterministic track's position for the selected time (linear between track points).
+  function updateTcNow() {
+    var pts = state.tcTracks || [], t = curT(), groups = {}, out = [];
+    pts.forEach(function (f) { var p = f.properties, k = p.model + p.storm; (groups[k] = groups[k] || []).push(f); });
+    Object.keys(groups).forEach(function (k) {
+      var g = groups[k].sort(function (a, b) { return a.properties.lead_h - b.properties.lead_h; });
+      for (var i = 0; i < g.length - 1; i++) {
+        var a = g[i], b = g[i + 1], ta = Date.parse(a.properties.t), tb = Date.parse(b.properties.t);
+        if (t >= ta && t <= tb) {
+          var f = tb > ta ? (t - ta) / (tb - ta) : 0, ca = a.geometry.coordinates, cb = b.geometry.coordinates;
+          out.push({ type: "Feature", properties: a.properties, geometry: { type: "Point", coordinates: [ca[0] + f * (cb[0] - ca[0]), ca[1] + f * (cb[1] - ca[1])] } });
+          break;
+        }
+      }
+    });
+    setVectorData("tc_now", { type: "FeatureCollection", features: out });
   }
   function loadQuakes() {
     return getJSON("usgs_quakes", SRC.usgs_quakes.url).then(function (j) {
@@ -877,7 +1074,7 @@
   }
 
   // ---------- clicks: popups on hazards, otherwise point report ----------
-  var CLICKABLE = ["nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c"];
+  var CLICKABLE = ["nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_pts", "tc_det"];
   map.on("click", function (e) {
     var ids = CLICKABLE.filter(function (id) { return map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"; });
     var f = ids.length ? map.queryRenderedFeatures(e.point, { layers: ids }) : [];
@@ -897,6 +1094,11 @@
       h = "<h3>" + esc(p._name) + "</h3><p>" + esc(p.area) + "</p>" + (p.expires ? "<p class='muted'>Expires " + esc(new Date(p.expires).toLocaleString()) + "</p>" : "");
     } else if (f.layer.id === "spc_fill") {
       h = "<h3>SPC day 1: " + esc(p.LABEL2 || p.LABEL || "") + "</h3><p class='muted'>Valid " + esc(p.VALID || "") + " to " + esc(p.EXPIRE || "") + "</p>";
+    } else if (f.layer.id === "tc_pts" || f.layer.id === "tc_det") {
+      var nm = p.model + " " + p.storm + (p.name ? " " + p.name : "") + (String(p.genesis) === "true" ? " (developing low)" : "");
+      h = "<h3>" + esc(nm) + "</h3><p class='muted'>Run " + esc(p.init || "") + "</p>" +
+        (p.t ? "<p>" + esc(new Date(p.t).toLocaleString()) + " (+" + esc(p.lead_h) + " h)<br>" + (p.wind_kt != null ? esc(p.wind_kt) + " kt, " + esc(p.cat) : "") + (p.mslp_hpa != null ? ", " + esc(p.mslp_hpa) + " hPa" : "") + "</p>"
+          : (p.maxwind_kt != null ? "<p>Peak " + esc(p.maxwind_kt) + " kt</p>" : ""));
     } else {
       h = "<h3>M" + esc(fmt(p.mag, 1)) + "</h3><p>" + esc(p.place) + "</p><p class='muted'>" + esc(new Date(p.time).toLocaleString()) + "</p>";
     }
@@ -914,7 +1116,7 @@
     $("hint").hidden = true;
     if (pin) pin.remove();
     var el = document.createElement("div");
-    el.style.cssText = "width:14px;height:14px;border-radius:50%;background:#ff7a1a;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)";
+    el.style.cssText = "width:14px;height:14px;border-radius:50%;background:#b45cff;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)";
     pin = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
     state.point = { lat: lat, lon: lon, fc: null, nws: null, climo: null, err: {}, chart: "gust" };
     $("point").hidden = false; document.body.classList.add("pt-open"); renderPoint();
@@ -1072,7 +1274,7 @@
     var y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); }, top = Math.max.apply(null, vals);
     var s = vals.map(function (v, i) {
       return '<rect x="' + (pad.l + i * bw + 1).toFixed(1) + '" y="' + y(v).toFixed(1) + '" width="' + Math.max(bw - 2, 1).toFixed(1) + '" height="' + (H - pad.b - y(v)).toFixed(1) +
-        '" fill="' + (v === top ? "#ff7a1a" : "#4fb3e8") + '"><title>' + esc(yrs[i] + ": " + (+v).toFixed(1)) + "</title></rect>";
+        '" fill="' + (v === top ? "#b45cff" : "#7d6aa6") + '"><title>' + esc(yrs[i] + ": " + (+v).toFixed(1)) + "</title></rect>";
     }).join("");
     if (!isNaN(lvl)) s += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(lvl) + '" y2="' + y(lvl) + '" stroke="#e8eef6" stroke-dasharray="4 4" stroke-width="1"/>';
     s += '<text x="0" y="' + (y(max / 1.08) + 4) + '" fill="#9db0c6" font-size="11">' + Math.round(max / 1.08) + '</text><text x="0" y="' + (H - pad.b) + '" fill="#9db0c6" font-size="11">0</text>';
@@ -1094,4 +1296,5 @@
   schedule("eccc_alerts", loadECCC);
   schedule("spc_day1", loadSPC);
   schedule("usgs_quakes", loadQuakes);
+  schedule("models_tc", loadTC);
 })();
