@@ -223,6 +223,24 @@
     { id: "nws_alerts", group: "hazard", name: "US warning polygons (clickable)", src: "nws_alerts", on: true, opacity: 0.35, vector: true },
     { id: "eccc_alerts", group: "hazard", name: "Canada alerts (clickable)", src: "eccc_alerts", on: true, opacity: 0.3, vector: true },
     { id: "spc", group: "hazard", name: "SPC day 1 convective outlook", src: "spc_day1", on: false, opacity: 0.4, vector: true, legend: "spc" },
+    {
+      id: "cpc_sea_t", group: "hazard", name: "CPC seasonal outlook: temperature (next 3 months)", src: "nws_mapservices", on: false, opacity: 0.6,
+      time: { kind: "none" }, url: function () { return arcgis(NWS_MS + "/vector/rest/services/outlooks/cpc_sea_temp_outlk/MapServer", "show:0"); },
+      note: "Chances of above (red) or below (blue) normal temperature for the coming 3-month season. Strongly shaped by ENSO in winter."
+    },
+    {
+      id: "cpc_sea_p", group: "hazard", name: "CPC seasonal outlook: precipitation (next 3 months)", src: "nws_mapservices", on: false, opacity: 0.6,
+      time: { kind: "none" }, url: function () { return arcgis(NWS_MS + "/vector/rest/services/outlooks/cpc_sea_precip_outlk/MapServer", "show:0"); },
+      note: "Chances of above (green) or below (brown) normal precipitation for the coming 3-month season."
+    },
+    { id: "nhc_storms", group: "hazard", name: "NHC active storms (clickable)", src: "models_tc", on: false, opacity: 0.95, vector: true,
+      note: "Current position and intensity from NHC advisories, with links to the storm page, advisory and discussion. Pair with the NHC cone layer." },
+    { id: "hist_spc", group: "hist", name: "Storm reports: tornado, hail, wind (SPC)", src: "hist_spc", on: false, opacity: 0.85, vector: true,
+      note: "Tornado tracks (by EF rating), hail (by size) and wind reports, 1950 to now; the latest years are preliminary. Click a report for details and the day's SPC page." },
+    { id: "hist_hur", group: "hist", name: "Hurricane tracks since 1851 (HURDAT2)", src: "hist_hurdat", on: false, opacity: 0.85, vector: true,
+      note: "Best tracks coloured by peak strength. Filter by years, ENSO phase (from CPC RONI, Aug to Oct, 1950 on), strength, basin and US landfall." },
+    { id: "hist_fire", group: "hist", name: "Wildfire perimeters (US)", src: "wfigs", on: false, opacity: 0.6, vector: true,
+      note: "Interagency perimeters: current fires, or any past year (fires over 1,000 acres)." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
   ];
 
@@ -231,7 +249,7 @@
       { id: "obs", name: "Live observations" },
       { id: "model", name: "Forecast models" },
       { id: "hazard", name: "Hazards and outlooks" },
-      { id: "hist", name: "Historical", soon: "Tornado, hail and wind reports 1950 on, hurricane tracks, fire perimeters (v0.4)" }
+      { id: "hist", name: "Historical" }
     ],
     layers: L,
     // Base maps: OpenFreeMap (free, no key, no request limits, commercial use allowed; attribution
