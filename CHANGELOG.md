@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-28)
+- Fix: historical hurricane tracks never drew. The map engine rejected the colour rule (a 0.5 "tropical storm" class is not allowed in that rule), so the line layer was never created even though the data loaded. Tracks are now coloured by peak wind (same colours).
+- Map style errors are now logged to the browser console instead of failing silently.
+
 ## 0.4.0 (2026-12-28)
 History and climate.
 - History menu (live): SPC storm reports (tornado tracks by EF rating, hail by size, wind by speed) for any year since 1950 and month, with this year's preliminary reports; HURDAT2 hurricane tracks since 1851 (Atlantic) and 1949 (East and Central Pacific), filterable by years, ENSO phase, strength, basin and US landfall; US wildfire perimeters (current or any year since 2000, over 1,000 acres).
