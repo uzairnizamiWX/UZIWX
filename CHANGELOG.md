@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.10 (2026-12-27)
+- Cyclone tracks (Models > Tropical): ECMWF deterministic and 50 ensemble members from ECMWF's public tropical cyclone track archive, plus GFS tracker tracks from NHC model guidance (a-decks), for the Atlantic and Pacific basins. Developing lows not yet named are dashed. Dots show intensity (TD to Cat 5); rings show each forecast's position at the selected time. Click for time, wind and pressure.
+- New workflow tc-tracks builds models/tc/latest.json every 6 h.
+- The timeline extends to 7 days when the track layer is on.
+
+## 0.3.9 (2026-12-27)
+- Rain vs return period (US): GFS or ECMWF rain over the 24 h ending at the selected time, classed against NOAA Atlas 14 24-hour depths (1, 2, 5, 10, 25, 50, 100-year). Hover gives the rain and the depths either side. Screening signal for flood risk; contiguous US only.
+- New one-off workflow climo-atlas14 builds the return-period grids (7 PNGs, about 2 MB) in R2 at models/climo/atlas14/.
+- Models menu: "Compare and risk" section (compare and trend, rain vs return period).
+- Fix: the hover readout threw an error when the mouse was outside the model area.
+
 ## 0.3.8 (2026-12-27)
 - New look, "night strike": UZI logo with a lightning bolt through it, a bolt tab icon (favicon.svg), and an electric-violet accent on near-black panels. Map weather colours unchanged.
 - Compare and trend (Models > Compare): pick a field, then ECMWF minus GFS at the same time, or how the latest GFS or ECMWF run changed from a run 12, 24 or 36 h earlier. Stepped difference colours, clear near zero; hover shows the difference.
