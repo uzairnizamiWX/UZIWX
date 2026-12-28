@@ -216,6 +216,11 @@ class LocalStore:
     def delete_run(self, prefix, run):
         shutil.rmtree(self.root / prefix / run, ignore_errors=True)
 
+    def get(self, key):
+        """Bytes of a stored file, or None if it does not exist."""
+        p = self.root / key
+        return p.read_bytes() if p.exists() else None
+
 
 class R2Store:
     def __init__(self):
@@ -229,6 +234,12 @@ class R2Store:
     def put(self, key, path_or_bytes, ctype, cache):
         body = path_or_bytes if isinstance(path_or_bytes, (bytes, bytearray)) else pathlib.Path(path_or_bytes).read_bytes()
         self.s3.put_object(Bucket=self.bucket, Key=key, Body=body, ContentType=ctype, CacheControl=cache)
+
+    def get(self, key):
+        try:
+            return self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except self.s3.exceptions.NoSuchKey:
+            return None
 
     def runs(self, prefix):
         r = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix + "/", Delimiter="/")
