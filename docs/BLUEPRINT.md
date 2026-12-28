@@ -72,7 +72,7 @@ Compare mode and trend loop (same valid time across the last 4 runs) follow Pola
 User drops a location file on the map and sees live, forecast and historical hazards against it. The file never leaves the browser: no upload, no storage.
 
 - Formats: CSV, Excel, shapefile. Excel caps at 1,048,576 rows per sheet.
-- Columns: auto-detect common names (OED and Moody's RMS-style headers; exact RMS header list to come from Uzi), with a column-picker fallback that is remembered per layout.
+- Columns: auto-detect common names (OED-style and other common location headers), with a column-picker fallback that is remembered per layout.
 - TIV split: building, contents, BI, shown on hover and summed in the roll-up.
 - Scale target: 1M to 10M+ locations.
   - Step 1 (up to about 1M): parse in a Web Worker, individual points, hexagon roll-up when zoomed out, checks against live warnings, outlooks and NHC cone.

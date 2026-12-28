@@ -43,6 +43,16 @@ const e3 = await go("/api/era5?lat=40&lon=-74", { ASSETS, MODELS: R2, ERA5_FILLS
 if (e3.status !== 503 || omCalls !== 1) { console.error("ERA5 budget not enforced", e3.status, omCalls); bad++; }
 const e4 = await go("/api/era5?lat=abc&lon=1", { ASSETS, MODELS: R2 });
 if (e4.status !== 400) { console.error("ERA5 bad input accepted", e4.status); bad++; }
+// DAT relay: builds the tornado-only query, validates input
+let datUrl = "";
+globalThis.fetch = async (u) => { datUrl = String(u); return new Response('{"type":"FeatureCollection","features":[]}', { status: 200 }); };
+const d1 = await go("/api/dat?layer=lines&from=2021-12-10&to=2021-12-12", { ASSETS });
+const dq = new URL(datUrl).searchParams;
+if (d1.status !== 200 || !datUrl.includes("/MapServer/1/query") || !/efscale LIKE 'EF%'/.test(dq.get("where")) || dq.get("f") !== "geojson") { console.error("DAT relay wrong", d1.status, datUrl); bad++; }
+const d2 = await go("/api/dat?layer=roads&from=2021-12-10&to=2021-12-12", { ASSETS });
+const d3 = await go("/api/dat?layer=polys&from=2020-01-01&to=2022-01-01", { ASSETS });
+const d4 = await go("/api/dat?layer=polys&from=2021-12-10'--&to=2021-12-12", { ASSETS });
+if (d2.status !== 400 || d3.status !== 400 || d4.status !== 400) { console.error("DAT bad input accepted", d2.status, d3.status, d4.status); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
 if (bad) process.exit(1);

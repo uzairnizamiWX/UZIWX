@@ -5,7 +5,7 @@ Rules that keep this site accurate, legal, cheap and maintainable. Each rule is 
 ## A. Scope and professional boundaries
 
 1. Personal and non-commercial. Open-Meteo's free API and several others require it. If this ever earns money or is used at work, move to paid keys first.
-2. No employer data. No Sompo exposure, policy, claims, model output (Moody's RMS, Verisk) or internal decks, even aggregated. Public data only.
+2. No employer or client data. No real exposure, policy, claims, licensed vendor model output or internal material, even aggregated. Public and synthetic data only.
 3. Check your outside-activity policy before going public with insurance commentary, and keep a "views are my own" line in the footer once phase 2 ships.
 4. Not an official forecast. The footer says so; keep it.
 

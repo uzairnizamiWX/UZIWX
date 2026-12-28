@@ -87,6 +87,20 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "nws_dat",
+      "name": "NWS Damage Assessment Toolkit (tornado surveys)",
+      "owner": "NOAA National Weather Service",
+      "region": "US",
+      "kind": "proxy",
+      "url": "api/dat",
+      "refresh_sec": 0,
+      "license": "US government public data (preliminary; official statistics are in NCEI Storm Data)",
+      "attribution": "Tornado surveys: NOAA/NWS Damage Assessment Toolkit",
+      "docs": "https://apps.dat.noaa.gov/stormdamage/damageviewer/",
+      "note": "Surveyed paths and EF damage swaths, relayed and cached by worker.mjs at /api/dat.",
+      "phase": 1
+    },
+    {
       "id": "acis",
       "name": "ACIS station climate data",
       "owner": "NOAA Regional Climate Centers (Applied Climate Information System)",

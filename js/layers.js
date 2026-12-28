@@ -244,6 +244,8 @@
       note: "Tornado tracks (by EF rating), hail (by size) and wind reports, 1950 to now; the latest years are preliminary. Click a report for details and the day's SPC page." },
     { id: "hist_hur", group: "hist", name: "Hurricane tracks since 1851 (HURDAT2)", src: "hist_hurdat", on: false, opacity: 0.85, vector: true,
       note: "Best tracks coloured by peak strength. Filter by years, ENSO phase (from CPC RONI, Aug to Oct, 1950 on), strength, basin and US landfall." },
+    { id: "hist_dat", group: "hist", name: "Surveyed tornado paths (NWS)", src: "nws_dat", on: false, opacity: 0.75, vector: true,
+      note: "Tornado paths as surveyed on the ground by the NWS (Damage Assessment Toolkit), with damage swaths shaded by EF rating. Surveys are preliminary; most cover about 2015 onward." },
     { id: "hist_fire", group: "hist", name: "Wildfire perimeters (US)", src: "wfigs", on: false, opacity: 0.6, vector: true,
       note: "Interagency perimeters: current fires, or any past year (fires over 1,000 acres)." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
