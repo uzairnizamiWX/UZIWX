@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-12-28)
+Climatology extras.
+- Precipitation normals layer (History menu): NASA GPM IMERG monthly normals (2001 to 2022) and annual normal (June 2000 to May 2023) at 0.25°, land and ocean. "Auto" follows the month of the selected time; hover shows inches and mm. Built once by the new climo-imerg workflow.
+- Station records in the point report: nearest long-record US station, record high and low for the date (and the opposite records), record precipitation and snow with years, 1991-2020 normals, period of record, and links to xmACIS and NWS NOWData. In archive mode it also shows what was observed that day. Data from ACIS, relayed and cached 6 h by the Worker at /api/acis/.
+- Radar archive: a past-date button on the timeline jumps the map to any date and time (12 h either side, every 10 min), with shortcuts to major events. Storm report popups have "Radar at this time". Live-only layers hide in the past; "Now" returns to live.
+
 ## 0.4.1 (2026-12-28)
 - Fix: historical hurricane tracks never drew. The map engine rejected the colour rule (a 0.5 "tropical storm" class is not allowed in that rule), so the line layer was never created even though the data loaded. Tracks are now coloured by peak wind (same colours).
 - Map style errors are now logged to the browser console instead of failing silently.
