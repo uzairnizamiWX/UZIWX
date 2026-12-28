@@ -1,0 +1,29 @@
+# One-off: builds NASA GPM IMERG precipitation normals (annual plus the 12 months) on the model grid
+# and publishes them to R2 at models/climo/imerg/ (served at /data/models/climo/imerg/).
+# Run it once from Actions > climo-imerg > Run workflow (about 10 minutes; downloads about 240 MB).
+name: climo-imerg
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  imerg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow boto3 netCDF4
+      - name: Build precipitation normals
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          python scripts/climo/imerg.py --out "$OUT"
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: imerg-output, path: out, retention-days: 3 }

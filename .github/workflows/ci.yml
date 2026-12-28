@@ -54,9 +54,10 @@ jobs:
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
         run: |
-          pip install -q eccodes numpy pillow
+          pip install -q eccodes numpy pillow netCDF4
           bash scripts/models/tests/run_pipeline_test.sh
           bash scripts/models/tests/run_ecmwf_test.sh
           bash scripts/climo/test_atlas14.sh
+          bash scripts/climo/test_imerg.sh
           python3 scripts/tc/test_tracks.py
           bash scripts/hist/test_hist.sh
