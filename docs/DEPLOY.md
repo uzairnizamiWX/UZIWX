@@ -63,3 +63,11 @@ Before R2 exists, the same workflow still runs: it saves its output as a downloa
 - Open the site, check Feed health is mostly green.
 - Open the browser console: no "Refused to connect" (security policy) messages.
 - Open `/lab/` in a private window: you should get the Cloudflare sign-in page, not the content.
+
+## 7. Return-period grids (v0.3.9, once)
+
+Actions > climo-atlas14 > Run workflow. It downloads NOAA Atlas 14 24-hour grids for the contiguous US (7 return periods x 7 regions), averages them onto the 0.25-degree model grid and publishes them to R2 at models/climo/atlas14/. Takes a few minutes; re-run only if NOAA updates Atlas 14 (Atlas 15 is due to replace it).
+
+## 8. Cyclone tracks (v0.3.10)
+
+Actions > tc-tracks runs every 6 hours by itself; run it once by hand after uploading. Its log ends with "done: N systems in the North America basins" and, above it, how many ECMWF tracks were decoded worldwide (a check that decoding works even when the Atlantic and Pacific are quiet).
