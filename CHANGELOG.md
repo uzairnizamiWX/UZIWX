@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 (2026-12-28)
+- Surveyed tornado paths (History): NWS Damage Assessment Toolkit paths with EF damage swaths, clickable for rating, length, width, peak wind, casualties and survey notes. The period follows the timeline (archive date, or the last 30 days) or a chosen year and month; "Show SPC reports for the same period" overlays the reported tracks. SPC tornado popups gain "Surveyed paths that day". Relayed and cached by the Worker at /api/dat.
+- Guide: a new tab (and More > How to use UziWx) explaining layers, the timeline and archive, the point report, models, hazards, history, the Climate tab, sharing and feed health.
+- The exposure feature is now called Exposure overlay throughout. Docs reworded to keep only general guardrail wording.
+- The map hint hides on the first click.
+
 ## 0.4.3 (2026-12-28)
 Ready for more visitors.
 - Shared 30-year climate: the point report's percentiles and 30-year extremes now come from one 1991-2020 ERA5 series per 0.1° place, fetched once by the Worker and kept in R2 for everyone (/api/era5). Extremes show straight away with no button. New places are capped at 8 a day to stay inside Open-Meteo's free limit; past that, the page falls back to fetching from the visitor's own browser as before.

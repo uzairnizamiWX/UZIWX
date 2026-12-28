@@ -73,11 +73,49 @@ async function era5(request, url, env) {
   return new Response(body, { headers: { "content-type": "application/json", "cache-control": cc, "x-uziwx-cache": "fill" } });
 }
 
+// /api/dat?layer=lines|polys&from=YYYY-MM-DD&to=YYYY-MM-DD&offset=N relays NWS Damage Assessment
+// Toolkit tornado surveys (surveyed paths and EF damage swaths) as GeoJSON. Only tornado ratings
+// (EF0 to EF5 and EFU) are returned. Edge-cached: 7 days for ranges that ended over 60 days ago, else 1 hour.
+const DAT = "https://services.dat.noaa.gov/arcgis/rest/services/nws_damageassessmenttoolkit/DamageViewer/MapServer/";
+const DAT_LAYERS = {
+  lines: { id: 1, fields: "globalid,event_id,stormdate,starttime,endtime,efscale,efnum,length,width,maxwind,injuries,fatalities,wfo,comments" },
+  polys: { id: 2, fields: "path_guid,event_id,stormdate,efscale" },
+};
+async function dat(request, url, ctx) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const L = DAT_LAYERS[url.searchParams.get("layer")];
+  const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "", offset = Number(url.searchParams.get("offset") || 0);
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!L || !day.test(from) || !day.test(to) || !(offset >= 0 && offset <= 40000 && offset % 1 === 0)) return json({ error: "bad query" }, 400);
+  const span = (Date.parse(to) - Date.parse(from)) / 864e5;
+  if (!(span > 0 && span <= 370)) return json({ error: "range must be 1 to 370 days" }, 400);
+  const key = new Request(url.origin + `/api/dat?layer=${url.searchParams.get("layer")}&from=${from}&to=${to}&offset=${offset}`);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const q = new URLSearchParams({
+    where: `stormdate >= DATE '${from}' AND stormdate < DATE '${to}' AND efscale LIKE 'EF%'`,
+    outFields: L.fields, returnGeometry: "true", outSR: "4326", geometryPrecision: "5", maxAllowableOffset: "0.0002",
+    orderByFields: "objectid", resultOffset: String(offset), resultRecordCount: "2000", f: "geojson",
+  });
+  let up;
+  try { up = await fetch(DAT + L.id + "/query?" + q, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } }); }
+  catch (e) { return json({ error: "DAT unreachable" }, 502); }
+  const body = await up.text();
+  const ok = up.ok && /"features"/.test(body) && !/^\s*\{\s*"error"/.test(body);
+  const old = Date.now() - Date.parse(to) > 60 * 864e5;
+  const res = new Response(ok ? body : JSON.stringify({ error: "DAT query failed", status: up.status }), { status: ok ? 200 : 502, headers: {
+    "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": ok ? (old ? "public, max-age=604800" : "public, max-age=3600") : "no-store" } });
+  if (ok) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/acis/")) return acis(request, url, ctx);
     if (url.pathname === "/api/era5") return era5(request, url, env);
+    if (url.pathname === "/api/dat") return dat(request, url, ctx);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
