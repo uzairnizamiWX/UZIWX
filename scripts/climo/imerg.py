@@ -136,8 +136,10 @@ def month_of(name, ds_path=None):
     for i, m in enumerate(MONTHS):
         if re.search(r"(^|[^a-z])" + m, s) or calendar.month_name[i + 1].lower() in s:
             return i
-    nums = re.findall(r"(?<!\d)(0[1-9]|1[0-2])(?!\d)", s)
-    return int(nums[-1]) - 1 if nums else None
+    # A month number standing alone between separators, e.g. "IMERG-Final.CLIM.2001-2022.07.V07B"
+    # (letters next to it don't count, so the "07" in "V07B" is not read as July).
+    nums = re.findall(r"(?<![0-9a-z])(0[1-9]|1[0-2])(?![0-9a-z])", s)
+    return int(nums[0]) - 1 if nums else None
 
 
 def main():
