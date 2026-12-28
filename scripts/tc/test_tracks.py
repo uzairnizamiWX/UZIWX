@@ -42,4 +42,8 @@ pts = [f for f in gj["features"] if f["geometry"]["type"] == "Point"]
 assert len(lines) == 53 and len(pts) == 2 + 3 + 2, (len(lines), len(pts))
 assert {s["storm"] for s in gj["properties"]["storms"]} == {"71", "09L", "91E"}
 assert [p["properties"]["cat"] for p in pts if p["properties"]["storm"] == "09L"] == ["TS", "C1", "C2"]
+assert lines[0]["properties"]["lead"] == [0, 6, 12] and all("t_ms" in p["properties"] for p in pts)
+ns = T.nhc_storms(json.dumps({"activeStorms": [{"id": "al092026", "name": "Irma", "classification": "HU", "intensity": "130", "pressure": "929",
+    "latitudeNumeric": 18.1, "longitudeNumeric": -63.3, "publicAdvisory": {"url": "https://x/adv"}, "forecastGraphics": {"url": "https://x/g"}}]}))
+assert ns[0]["intensity"] == 130 and ns[0]["lon"] == -63.3 and ns[0]["advisory"] == "https://x/adv" and ns[0]["graphics"] == "https://x/g"
 print("tc tracks test passed: a-deck newest run and radii rows, 51-member BUFR walk, genesis flag, categories")

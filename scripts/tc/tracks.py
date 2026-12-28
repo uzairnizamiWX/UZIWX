@@ -28,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "models"))
 from gfs import LocalStore, R2Store, http  # noqa: E402
 
 ECMWF_S3 = "https://ecmwf-static-datasets.s3.amazonaws.com"
+NHC_CURRENT = "https://www.nhc.noaa.gov/CurrentStorms.json"
 NHC_AIDS = "https://ftp.nhc.noaa.gov/atcf/aid_public"
 REGION = {"lon_min": -180.0, "lon_max": -10.0, "lat_min": 0.0, "lat_max": 65.0}
 GFS_TECHS = ("GFSO", "AVNO")
@@ -194,6 +195,28 @@ def gfs_tracks(now, days=3):
     return tracks
 
 
+# ---------------- NHC active storms ----------------
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def nhc_storms(raw):
+    """CurrentStorms.json -> compact list with position, intensity and the storm's NHC page links."""
+    out = []
+    for s in (json.loads(raw).get("activeStorms") or []):
+        url = lambda k: (s.get(k) or {}).get("url") if isinstance(s.get(k), dict) else None
+        out.append({"id": s.get("id"), "name": s.get("name"), "classification": s.get("classification"),
+                    "intensity": _num(s.get("intensity")), "pressure": _num(s.get("pressure")),
+                    "lat": _num(s.get("latitudeNumeric")), "lon": _num(s.get("longitudeNumeric")),
+                    "movementDir": s.get("movementDir"), "movementSpeed": s.get("movementSpeed"), "lastUpdate": s.get("lastUpdate"),
+                    "advisory": url("publicAdvisory"), "discussion": url("forecastDiscussion"),
+                    "graphics": url("forecastGraphics") or "https://www.nhc.noaa.gov/"})
+    return out
+
+
 # ---------------- GeoJSON ----------------
 def to_geojson(tracks, sources):
     feats, storms = [], {}
@@ -204,7 +227,8 @@ def to_geojson(tracks, sources):
         init = t["init"].strftime("%Y-%m-%dT%H:%MZ")
         winds = [w for *_, w in t["pts"] if w is not None]
         props = {"model": t["model"], "kind": t["kind"], "storm": t["storm"], "name": t["name"], "genesis": t["genesis"],
-                 "init": init, "member": t["member"], "maxwind_kt": round(max(winds)) if winds else None}
+                 "init": init, "member": t["member"], "maxwind_kt": round(max(winds)) if winds else None,
+                 "t0": int(t["init"].timestamp() * 1000), "lead": [h for h, *_ in t["pts"]]}   # lead hours per vertex, for drawing by time
         feats.append({"type": "Feature", "properties": props, "geometry": {"type": "LineString", "coordinates": coords}})
         k = (t["model"], t["storm"])
         s = storms.setdefault(k, {"model": t["model"], "storm": t["storm"], "name": t["name"], "genesis": t["genesis"], "init": init, "members": 0})
@@ -214,7 +238,7 @@ def to_geojson(tracks, sources):
                 vt = (t["init"] + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%MZ")
                 feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(lo, 2), round(la, 2)]},
                               "properties": {"model": t["model"], "storm": t["storm"], "name": t["name"], "genesis": t["genesis"],
-                                             "init": init, "t": vt, "lead_h": h, "wind_kt": None if w is None else round(w),
+                                             "init": init, "t": vt, "t_ms": int((t["init"] + dt.timedelta(hours=h)).timestamp() * 1000), "lead_h": h, "wind_kt": None if w is None else round(w),
                                              "mslp_hpa": None if p is None else round(p), "cat": cat_of(w)}})
     return {"type": "FeatureCollection", "features": feats,
             "properties": {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -249,6 +273,12 @@ def main():
         except Exception as e:  # noqa: BLE001
             print(f"  GFS tracks unavailable: {e}")
     gj = to_geojson(tracks, sources)
+    try:
+        gj["properties"]["nhc"] = nhc_storms(http(NHC_CURRENT))
+        print(f"  NHC: {len(gj['properties']['nhc'])} active storms")
+    except Exception as e:  # noqa: BLE001
+        gj["properties"]["nhc"] = []
+        print(f"  NHC active storms unavailable: {e}")
     st = gj["properties"]["storms"]
     store = R2Store() if a.out == "r2" else LocalStore(a.out.split(":", 1)[1])
     store.put("models/tc/latest.json", json.dumps(gj, separators=(",", ":")).encode(), "application/json", "no-cache")
