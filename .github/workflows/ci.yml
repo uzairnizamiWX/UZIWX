@@ -62,3 +62,4 @@ jobs:
           python3 scripts/tc/test_tracks.py
           bash scripts/hist/test_hist.sh
           bash scripts/global/test_meteoalarm.sh
+          bash scripts/enso/test_backfill.sh
