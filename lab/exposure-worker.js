@@ -173,11 +173,12 @@ function dictAdd(d, v) { v = v == null ? "" : String(v).trim(); if (!v) v = "Unk
 function alloc(n) {
   return { n: n, lon: new Float32Array(n), lat: new Float32Array(n), bldg: new Float32Array(n), cont: new Float32Array(n), bi: new Float32Array(n),
     year: new Int16Array(n), stories: new Uint8Array(n), cons: new Uint16Array(n), occ: new Uint16Array(n), ctry: new Uint16Array(n),
-    consD: Dict(), occD: Dict(), ctryD: Dict(), rowOf: null, skipped: 0, splitKnown: true };
+    consD: Dict(), occD: Dict(), ctryD: Dict(), rowOf: null, skipped: 0, splitKnown: true, qf: new Uint8Array(n) };
 }
 function tiv(i) { return P.bldg[i] + P.cont[i] + P.bi[i]; }
 // Put one location's values in slot j. If the file has only a total, it is kept in the building slot.
 function setVals(p, j, lat, lon, b, c, bi, t, y, s) {
+  if (p.qf && ((y === y && !(y > 1500 && y < 2200)) || (s === s && !(s >= 0 && s < 256)) || (y > new Date().getFullYear() + 1 && y < 2200) || s > 150)) p.qf[j] |= 64;
   p.lat[j] = lat; p.lon[j] = lon > 180 ? lon - 360 : lon;
   b = b > 0 ? b : 0; c = c > 0 ? c : 0; bi = bi > 0 ? bi : 0;
   if (!(b + c + bi > 0) && t > 0) b = t;
@@ -187,7 +188,7 @@ function setVals(p, j, lat, lon, b, c, bi, t, y, s) {
 function validLL(lat, lon) { return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 360 && !(lat === 0 && lon === 0); }
 // Drop rows without usable coordinates (in place), remembering each kept location's original row.
 function compact(p, valid) {
-  var j = 0, rowOf = new Uint32Array(p.n), keys = ["lon", "lat", "bldg", "cont", "bi", "year", "stories", "cons", "occ", "ctry"];
+  var j = 0, rowOf = new Uint32Array(p.n), keys = ["lon", "lat", "bldg", "cont", "bi", "year", "stories", "cons", "occ", "ctry", "qf"];
   for (var i = 0; i < p.n; i++) {
     if (!valid[i]) continue;
     if (j !== i) for (var k = 0; k < keys.length; k++) p[keys[k]][j] = p[keys[k]][i];
@@ -257,8 +258,8 @@ async function pqLoad(mapping) {
       if (k === "lat") for (i = 0; i < d.length; i++) lat[s + i] = num(d[i]);
       else if (k === "lon") for (i = 0; i < d.length; i++) lon[s + i] = num(d[i]);
       else if (k === "cons" || k === "occ" || k === "ctry") { var D = p[k + "D"], A = p[k]; for (i = 0; i < d.length; i++) A[s + i] = dictAdd(D, d[i]); }
-      else if (k === "year") for (i = 0; i < d.length; i++) { v = num(d[i]); p.year[s + i] = v > 1500 && v < 2200 ? v : 0; }
-      else if (k === "stories") for (i = 0; i < d.length; i++) { v = num(d[i]); p.stories[s + i] = v > 0 && v < 256 ? Math.round(v) : 0; }
+      else if (k === "year") for (i = 0; i < d.length; i++) { v = num(d[i]); p.year[s + i] = v > 1500 && v < 2200 ? v : 0; if (v === v && (!(v > 1500 && v < 2200) || v > new Date().getFullYear() + 1)) p.qf[s + i] |= 64; }
+      else if (k === "stories") for (i = 0; i < d.length; i++) { v = num(d[i]); p.stories[s + i] = v > 0 && v < 256 ? Math.round(v) : 0; if (v === v && (v < 0 || v > 150)) p.qf[s + i] |= 64; }
       else if (k === "tiv") { if (tot) for (i = 0; i < d.length; i++) { v = num(d[i]); tot[s + i] = v > 0 ? v : 0; } }
       else { var T = p[k]; for (i = 0; i < d.length; i++) { v = num(d[i]); T[s + i] = v > 0 ? v : 0; } }
     });
@@ -320,6 +321,7 @@ function pickCum(cum, u) { var x = u * cum.tot, lo = 0, hi = cum.length - 1; whi
 function sampleCore(i) {
   var m = METROS[pickCum(CUM_M, hash(i, 1))], oi = pickCum(CUM_O, hash(i, 2)), o = OCCS[oi], sp = 0.08 + 0.22 * hash(i, 3);
   var ll = placeIn(m, i, sp, hash(i, 5) >= (OUTSKIRTS[o[0]] || 0.08)), lat = ll[0], lon = ll[1];
+  if (Math.abs(lat * 100 - Math.round(lat * 100)) < 0.004 && Math.abs(lon * 100 - Math.round(lon * 100)) < 0.004) lon += 0.00037;   // never look like rounded coordinates
   var st = o[4] + Math.floor(Math.pow(hash(i, 8), 2) * (o[5] - o[4] + 1));
   var bv = Math.round(o[1] * m[6] * Math.exp(0.75 * gauss(i, 9)) / 1000) * 1000, cv = Math.round(bv * o[2] * (0.6 + 0.8 * hash(i, 11)) / 1000) * 1000, bi = Math.round(bv * o[3] * (0.5 + hash(i, 12)) / 1000) * 1000;
   var yr = Math.min(2025, Math.round(1950 + 75 * Math.pow(hash(i, 13), 0.8) - (hash(i, 14) < 0.08 ? 40 * hash(i, 15) : 0)));
@@ -529,7 +531,9 @@ function viewPoints(b, limit) {
   var feats = [], maxT = P.maxTiv || 1;
   eachInBox(b, function (i) {
     var t = tiv(i); if (feats.length >= limit || t < thr) return;
-    feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [P.lon[i], P.lat[i]] }, properties: { i: i, tiv: t, r: Math.sqrt(t / maxT), c: P.cons[i], o: P.occ[i], y: P.year[i] } });
+    var F = FC[VIEW_MODEL] || FC.gfs || FC.ecmwf, pr = { i: i, tiv: t, r: Math.sqrt(t / maxT), c: P.cons[i], o: P.occ[i], y: P.year[i], q: P.qf[i] };
+    if (F) { pr.fg = F.gust[i] === F.gust[i] ? F.gust[i] : -1; pr.fr = F.rain[i] === F.rain[i] ? F.rain[i] : -1; }
+    feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [P.lon[i], P.lat[i]] }, properties: pr });
   });
   return { total: total, shown: feats.length, fc: { type: "FeatureCollection", features: feats } };
 }
@@ -549,8 +553,182 @@ async function summary(file) {
   return f;
 }
 
+
+// ---------- data quality: sea or lake, wrong country, swapped coordinates, stacked or coarse geocodes, odd values ----------
+// lab/data/geo.bin: 0.05-degree world grid of sea (0), coast (255) and country index (scripts/exposure/build_geo_grid.py).
+var GEO = null;
+async function loadGeo() {
+  if (GEO) return GEO;
+  var b = new Uint8Array(await (await fetch(new URL("./data/geo.bin", import.meta.url))).arrayBuffer()), n = new DataView(b.buffer).getUint32(0, true);
+  var head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n)));
+  var cells = new Uint8Array(await new Response(new Blob([b.subarray(4 + n)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+  var codeOf = {}; head.countries.forEach(function (c, k) { [c[0], c[1], c[2], c[3], c[4]].forEach(function (v) { if (v && String(v)[0] !== "?") codeOf[String(v).toUpperCase()] = k + 1; }); });
+  ["US", "USA", "UNITED STATES OF AMERICA", "U.S.", "U.S.A."].forEach(function (v) { codeOf[v] = codeOf.US || codeOf["UNITED STATES OF AMERICA"]; });
+  ["UK", "GREAT BRITAIN", "ENGLAND", "SCOTLAND", "WALES"].forEach(function (v) { codeOf[v] = codeOf.GB; });
+  GEO = { w: head.w, h: head.h, step: head.step, cells: cells, countries: head.countries, codeOf: codeOf };
+  return GEO;
+}
+function geoAt(lat, lon) {
+  var r = Math.floor((90 - lat) / GEO.step), c = Math.floor((lon + 180) / GEO.step);
+  if (r < 0 || r >= GEO.h || c < 0 || c >= GEO.w) return -1;
+  return GEO.cells[r * GEO.w + c];
+}
+// Country index at a spot or any of its 8 neighbours (borders and coasts are fuzzy at 5 km).
+function nearCountry(lat, lon, want) {
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var v = geoAt(lat + dy * GEO.step, lon + dx * GEO.step); if (v === want || v === 255) return true; }
+  return false;
+}
+function allSea(lat, lon) {
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (geoAt(lat + dy * GEO.step, lon + dx * GEO.step) !== 0) return false;
+  return true;
+}
+var QFLAGS = [[1, "In the sea or a lake (more than about 5 km from any shore)"], [2, "In a different country from its CountryCode"], [4, "Latitude and longitude look swapped"],
+  [8, "Stacked: 10 or more locations at exactly the same point (often city or postcode centroids)"], [16, "Low-precision coordinates (2 decimals or fewer, roughly 1 km or worse)"],
+  [32, "Zero TIV"], [64, "Year built or stories out of range"], [128, "Very large TIV for one location (over $10B: check the units)"]];
+async function quality() {
+  await loadGeo();
+  var n = P.n, qf = P.qf, keys = new Float64Array(n);
+  var stated = P.ctryD.list.map(function (c) { return GEO.codeOf[String(c).toUpperCase()] || 0; });
+  for (var i = 0; i < n; i++) {
+    var la = P.lat[i], lo = P.lon[i], t = tiv(i), sc = stated[P.ctry[i]];
+    var here = geoAt(la, lo), sea = here === 0 && allSea(la, lo);
+    if (sea) qf[i] |= 1;
+    if (sc && here !== 255 && !sea && here !== sc && !nearCountry(la, lo, sc)) qf[i] |= 2;
+    if ((sea || qf[i] & 2) && Math.abs(lo) <= 90) {   // try the coordinates the other way round
+      var sw = geoAt(lo, la);
+      if (sc ? (sw === sc || (sw > 0 && nearCountry(lo, la, sc))) : (sw > 0 && sw !== 255)) qf[i] |= 4;
+    }
+    if (Math.abs(la * 100 - Math.round(la * 100)) < 0.001 && Math.abs(lo * 100 - Math.round(lo * 100)) < 0.001) qf[i] |= 16;
+    if (!(t > 0)) qf[i] |= 32;
+    if (t > 1e10) qf[i] |= 128;
+    keys[i] = Math.round((la + 90) * 1e4) * 4e6 + Math.round((lo + 180) * 1e4);
+    if ((i & 1048575) === 0) progress(96 + 3 * i / n, "Checking the data");
+  }
+  var sorted = keys.slice().sort(), stacked = new Set();
+  for (var a = 0; a < n;) { var b2 = a; while (b2 < n && sorted[b2] === sorted[a]) b2++; if (b2 - a >= 10) stacked.add(sorted[a]); a = b2; }
+  if (stacked.size) for (var k = 0; k < n; k++) if (stacked.has(keys[k])) qf[k] |= 8;
+  var out = QFLAGS.map(function (f) { return { bit: f[0], label: f[1], n: 0, tiv: 0 }; }), any = 0, anyTiv = 0;
+  for (var m = 0; m < n; m++) { var q = qf[m]; if (!q) continue; any++; anyTiv += tiv(m); for (var z = 0; z < out.length; z++) if (q & out[z].bit) { out[z].n++; out[z].tiv += tiv(m); } }
+  return { flags: out.filter(function (o) { return o.n > 0; }), n: any, tiv: anyTiv, points: stacked.size, skipped: P.skipped };
+}
+async function qualityCsv(mask) {
+  var idx = []; for (var i = 0; i < P.n; i++) if (P.qf[i] & mask) idx.push(i);
+  var text = await textMany(idx.slice(0, 1000000)), q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var lines = ["Issues,LocNumber,LocName,AccNumber,City,AreaCode,CountryCode,Latitude,Longitude,CountryAtCoordinates,ConstructionCode,OccupancyCode,NumberOfStoreys,YearBuilt,TIV"];
+  idx.slice(0, 1000000).forEach(function (i) {
+    var t = text.get(i) || {}, here = geoAt(P.lat[i], P.lon[i]);
+    lines.push([QFLAGS.filter(function (f) { return P.qf[i] & f[0]; }).map(function (f) { return f[1].split(" (")[0]; }).join("; "), t.id || "Row " + ((P.rowOf ? P.rowOf[i] : i) + 1), t.name, t.acc, t.city, t.st,
+      P.ctryD.list[P.ctry[i]] === "Unknown" ? "" : P.ctryD.list[P.ctry[i]], P.lat[i].toFixed(5), P.lon[i].toFixed(5), here === 0 ? "sea or lake" : here === 255 ? "coast" : here > 0 ? GEO.countries[here - 1][0] : "",
+      P.consD.list[P.cons[i]], P.occD.list[P.occ[i]], P.stories[i] || "", P.year[i] || "", Math.round(tiv(i))].map(q).join(","));
+  });
+  return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: idx.length };
+}
+
+// ---------- forecast at each location: peak gust and wettest 24 h from our GFS and ECMWF grids ----------
+// The page sends, per model, grids over the North America domain (Mercator rows): 7-day peak gust (mph) and
+// its hour, wettest 24 h rain (in) and its hour, and that rain as an Atlas 14 return period (years, US only).
+var FC = {};
+function fcPixel(g, lon, lat) {
+  var my = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), y0 = Math.log(Math.tan(Math.PI / 4 + g.domain.lat_max * Math.PI / 360)), y1 = Math.log(Math.tan(Math.PI / 4 + g.domain.lat_min * Math.PI / 360));
+  var x = Math.round((lon - g.domain.lon_min) / (g.domain.lon_max - g.domain.lon_min) * (g.w - 1)), y = Math.round((my - y0) / (y1 - y0) * (g.h - 1));
+  return x < 0 || y < 0 || x >= g.w || y >= g.h ? -1 : y * g.w + x;
+}
+function forecastSet(g) {
+  var n = P.n, gust = new Float32Array(n).fill(NaN), rain = new Float32Array(n).fill(NaN), rp = new Float32Array(n), gh = new Int16Array(n), rh = new Int16Array(n), inDom = 0;
+  for (var i = 0; i < n; i++) {
+    var px = fcPixel(g, P.lon[i], P.lat[i]); if (px < 0) continue;
+    inDom++; gust[i] = g.gust[px]; rain[i] = g.rain[px]; gh[i] = g.gustHr[px]; rh[i] = g.rainHr[px]; rp[i] = g.rp ? g.rp[px] || 0 : 0;
+  }
+  FC[g.model] = { run: g.run, runTime: g.runTime, gust: gust, rain: rain, rp: rp, gh: gh, rh: rh, inDom: inDom, hasRp: !!g.rp };
+  return { model: g.model, run: g.run, inDom: inDom };
+}
+var FC_BANDS = [["gust", 40, 58, "Peak gust 40 to 57 mph"], ["gust", 58, 74, "Peak gust 58 to 73 mph"], ["gust", 74, 1e9, "Peak gust 74 mph or more"],
+  ["rain", 2, 4, "Wettest 24 h: 2 to 4 in"], ["rain", 4, 8, "Wettest 24 h: 4 to 8 in"], ["rain", 8, 1e9, "Wettest 24 h: 8 in or more"],
+  ["rp", 10, 25, "24 h rain of a 10 to 25-year return period"], ["rp", 25, 100, "24 h rain of a 25 to 100-year return period"], ["rp", 100, 1e9, "24 h rain of a 100-year return period or rarer"]];
+function fcMatch(F, b, i) { var v = F[b[0]][i]; return v >= b[1] && v < b[2]; }
+async function forecastRows() {
+  var rows = [], need = [];
+  Object.keys(FC).forEach(function (model) {
+    var F = FC[model];
+    FC_BANDS.forEach(function (b, k) {
+      if (b[0] === "rp" && !F.hasRp) return;
+      var s = Sum(); for (var i = 0; i < P.n; i++) if (fcMatch(F, b, i)) add(s, i);
+      var r = { key: "fc:" + model + ":" + k, model: model, band: k, label: b[3], n: s.n, tiv: s.bldg + s.cont + s.bi, bldg: s.bldg, cont: s.cont, bi: s.bi, cons: tops(s.cons, P.consD.list).slice(0, 3), occ: tops(s.occ, P.occD.list).slice(0, 3), topIdx: s.top.slice(0, 3).map(function (t) { return t[0]; }) };
+      rows.push(r); need = need.concat(r.topIdx);
+    });
+  });
+  var text = await textMany(need);
+  rows.forEach(function (r) { var F = FC[r.model]; r.top = r.topIdx.map(function (i) { var t = text.get(i) || {}; return { id: t.id || "Row " + (i + 1), name: t.name || "", tiv: tiv(i), lon: P.lon[i], lat: P.lat[i], gust: F.gust[i], rain: F.rain[i] }; }); delete r.topIdx; });
+  var meta = {}; Object.keys(FC).forEach(function (m) { meta[m] = { run: FC[m].run, runTime: FC[m].runTime, inDom: FC[m].inDom, hasRp: FC[m].hasRp }; });
+  return { rows: rows, meta: meta };
+}
+async function forecastCsv() {
+  var models = Object.keys(FC), idx = [];
+  for (var i = 0; i < P.n; i++) if (models.some(function (m) { var F = FC[m]; return F.gust[i] >= 40 || F.rain[i] >= 2 || F.rp[i] >= 2; })) idx.push(i);
+  idx = idx.slice(0, 1000000);
+  var text = await textMany(idx), q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var head = ["LocNumber", "LocName", "AccNumber", "City", "CountryCode", "Latitude", "Longitude", "ConstructionCode", "OccupancyCode", "TIV"];
+  models.forEach(function (m) { var M = m.toUpperCase(); head.push(M + "_PeakGust_mph", M + "_PeakGust_UTC", M + "_Max24hRain_in", M + "_Max24hRain_End_UTC", M + "_ReturnPeriod_yr"); });
+  var lines = [head.join(",")];
+  idx.forEach(function (i) {
+    var t = text.get(i) || {}, row = [t.id || "Row " + (i + 1), t.name, t.acc, t.city, P.ctryD.list[P.ctry[i]] === "Unknown" ? "" : P.ctryD.list[P.ctry[i]], P.lat[i].toFixed(5), P.lon[i].toFixed(5), P.consD.list[P.cons[i]], P.occD.list[P.occ[i]], Math.round(tiv(i))];
+    models.forEach(function (m) { var F = FC[m], rt = Date.parse(F.runTime); row.push(F.gust[i] === F.gust[i] ? Math.round(F.gust[i]) : "", F.gust[i] === F.gust[i] ? new Date(rt + F.gh[i] * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "",
+      F.rain[i] === F.rain[i] ? F.rain[i].toFixed(2) : "", F.rain[i] === F.rain[i] ? new Date(rt + F.rh[i] * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "", F.hasRp && F.rp[i] ? F.rp[i] : ""); });
+    lines.push(row.map(q).join(","));
+  });
+  return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: idx.length };
+}
+
+// ---------- accumulation hotspots: the largest TIV inside any circle of radius R ----------
+// Sum TIV on a fine grid (cell R/3), score each heavy cell by the cells within R of it, keep the best
+// non-overlapping centres, then refine each centre with exact circle sums.
+async function hotspots(km, nTop) {
+  var g = km / 3, n = P.n, keys = new Float64Array(n);
+  for (var i = 0; i < n; i++) {
+    var row = Math.floor((P.lat[i] + 90) * 111.195 / g), latc = (row + 0.5) * g / 111.195 - 90, col = Math.floor((P.lon[i] + 180) * 111.195 * Math.max(0.05, Math.cos(latc * D2R)) / g);
+    keys[i] = row * 1e7 + col;
+  }
+  var uk = keys.slice().sort(), u = [];
+  for (var a = 0; a < n; a++) if (a === 0 || uk[a] !== uk[a - 1]) u.push(uk[a]);
+  u = Float64Array.from(u);
+  var sum = new Float64Array(u.length), find = function (k) { var lo = 0, hi = u.length - 1; while (lo <= hi) { var mid = (lo + hi) >> 1; if (u[mid] < k) lo = mid + 1; else if (u[mid] > k) hi = mid - 1; else return mid; } return -1; };
+  for (var b = 0; b < n; b++) sum[find(keys[b])] += tiv(b);
+  var order = Array.from(sum.keys()).sort(function (x, y) { return sum[y] - sum[x]; }).slice(0, 20000), off = [];
+  for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy <= 9) off.push([dy, dx]);
+  var cand = order.map(function (c) { var k = u[c], row = Math.floor(k / 1e7), col = k - row * 1e7, tot = 0; off.forEach(function (o) { var j = find((row + o[0]) * 1e7 + col + o[1]); if (j >= 0) tot += sum[j]; }); return [row, col, tot]; })
+    .sort(function (x, y) { return y[2] - x[2]; });
+  var centre = function (row, col) { var lat = (row + 0.5) * g / 111.195 - 90; return [(col + 0.5) * g / (111.195 * Math.max(0.05, Math.cos(lat * D2R))) - 180, lat]; };
+  var circle = function (lon, lat) { var s = Sum(); scan([{ type: "Point", coordinates: [lon, lat] }], km, function (i) { add(s, i); }); return s; };
+  var picks = [];
+  for (var c2 = 0; c2 < cand.length && picks.length < nTop * 3; c2++) {   // three times as many, then rank by the exact sums
+    var ce = centre(cand[c2][0], cand[c2][1]);
+    if (picks.some(function (p) { return kmBetween(p.lon, p.lat, ce[0], ce[1]) < 2 * km; })) continue;
+    var best = null;
+    for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {   // refine: nine nearby centres, exact sums
+      var la = ce[1] + oy * g / 2 / 111.195, lo = ce[0] + ox * g / 2 / (111.195 * Math.max(0.05, Math.cos(la * D2R))), s = circle(lo, la), t = s.bldg + s.cont + s.bi;
+      if (!best || t > best.t) best = { lon: lo, lat: la, s: s, t: t };
+    }
+    if (picks.some(function (p) { return kmBetween(p.lon, p.lat, best.lon, best.lat) < 2 * km; })) continue;
+    picks.push({ lon: best.lon, lat: best.lat, s: best.s, t: best.t });
+    progress(20 + 75 * picks.length / (nTop * 3), "Finding hotspots");
+  }
+  picks.sort(function (x, y) { return y.t - x.t; }); picks = picks.slice(0, nTop);
+  var out = [];
+  for (var k = 0; k < picks.length; k++) { var d = await done(picks[k].s, true); d.lon = picks[k].lon; d.lat = picks[k].lat; d.top = d.top.slice(0, 3); out.push(d); }
+  return out;
+}
+
+// ---------- scenarios: move a shape by dx, dy kilometres ----------
+function shiftGeom(g, dxKm, dyKm) {
+  if (!g) return g;
+  if (g.type === "GeometryCollection") return { type: g.type, geometries: g.geometries.map(function (x) { return shiftGeom(x, dxKm, dyKm); }) };
+  var lat0 = geomBox(g), lc = (lat0[1] + lat0[3]) / 2, dLat = dyKm / 111.195, dLon = dxKm / (111.195 * Math.max(0.05, Math.cos(lc * D2R)));
+  var mv = function (c) { return typeof c[0] === "number" ? [c[0] + dLon, c[1] + dLat] : c.map(mv); };
+  return { type: g.type, coordinates: mv(g.coordinates) };
+}
+
 // ---------- messages ----------
-var FILE = null, NAME = "";
+var FILE = null, NAME = "", VIEW_MODEL = "gfs";
 self.onmessage = async function (ev) {
   var m = ev.data, reply = function (o) { o.req = m.req; self.postMessage(o); };
   try {
@@ -577,18 +755,28 @@ self.onmessage = async function (ev) {
       await loadMetros();
       P = makeSample(m.n); await finishReply(reply, NAME, t1);
     } else if (m.type === "sampleCsv") reply({ type: "csv", text: sampleCsv(m.n || 25000) });
+    else if (m.type === "viewModel") { VIEW_MODEL = m.model; reply({ type: "ok" }); }
     else if (m.type === "view") reply({ type: "view", data: P ? viewPoints(m.box, m.limit || 40000) : null });
     else if (m.type === "inside") reply({ type: "inside", data: P ? await done(insideSum(m.geoms, m.km || 0), true) : null });
     else if (m.type === "report") reply({ type: "report", data: P ? await report(m.groups || [], m.top || 3) : [] });
     else if (m.type === "export") { var ex = await exportCsv(m.groups || [], m.cap || 1000000); reply({ type: "export", blob: ex.blob, rows: ex.rows, truncated: ex.truncated }); }
+    else if (m.type === "quality") reply({ type: "quality", data: P ? await quality() : null });
+    else if (m.type === "qualityCsv") { var qc = await qualityCsv(m.mask || 255); reply({ type: "csv", blob: qc.blob, rows: qc.rows }); }
+    else if (m.type === "forecast") { var fr = (m.grids || []).map(forecastSet); reply({ type: "forecast", data: fr }); }
+    else if (m.type === "forecastRows") reply({ type: "fcrows", data: P && Object.keys(FC).length ? await forecastRows() : null });
+    else if (m.type === "forecastCsv") { var fc = await forecastCsv(); reply({ type: "csv", blob: fc.blob, rows: fc.rows }); }
+    else if (m.type === "hotspots") reply({ type: "hotspots", data: P ? await hotspots(m.km || 5, m.top || 10) : [] });
+    else if (m.type === "shift") reply({ type: "shift", data: (m.geoms || []).map(function (g) { return shiftGeom(g, m.dx || 0, m.dy || 0); }) });
     else if (m.type === "groups") reply({ type: "groups", data: (m.groups || []).map(function (g) { var s = insideSum(g.geoms, g.km || 0); return { key: g.key, label: g.label, n: s.n, tiv: s.bldg + s.cont + s.bi }; }) });
     else if (m.type === "rec") reply({ type: "rec", data: P ? await rec(m.i) : null });
-    else if (m.type === "clear") { P = null; SRC = null; FILE = null; reply({ type: "cleared" }); }
+    else if (m.type === "clear") { P = null; SRC = null; FILE = null; FC = {}; reply({ type: "cleared" }); }
   } catch (e) { reply({ type: "error", message: e && e.message ? e.message : String(e) }); }
 };
 async function finishReply(reply, name, t0) {
   progress(95, "Summing up");
+  FC = {};
+  var qual = null; try { qual = await quality(); } catch (e) { qual = { error: e.message }; }
   var sum = await summary(name), hex = { big: hexBins(120000), mid: hexBins(40000), small: hexBins(14000) };
-  sum.seconds = (Date.now() - t0) / 1000;
+  sum.seconds = (Date.now() - t0) / 1000; sum.quality = qual;
   reply({ type: "loaded", summary: sum, hex: hex });
 }

@@ -80,6 +80,8 @@ def main():
     for k, c in enumerate(cities):
         sel = np.flatnonzero(mi == k)
         if len(sel): lat[sel], lon[sel] = place(c, len(sel), want_urban[sel], rng)
+    rounded = (np.abs(lat * 100 - np.round(lat * 100)) < 0.004) & (np.abs(lon * 100 - np.round(lon * 100)) < 0.004)
+    lon[rounded] += 0.00037   # never look like rounded coordinates to the lab's data-quality check
     lo, hi = O[oi, 3], O[oi, 4]
     st = (lo + np.floor(rng.random(n) ** 2 * (hi - lo + 1))).astype(np.int16)
     bv = np.round(O[oi, 0] * M[mi, 2] * np.exp(0.75 * rng.standard_normal(n)), -3)

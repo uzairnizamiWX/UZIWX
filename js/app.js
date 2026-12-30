@@ -1681,8 +1681,10 @@
       return '<h1 id="sheetTitle">Exposure overlay <span class="tag">invite-only lab</span></h1><p class="lede">Drop in a location file and see live, forecast and historical hazards against it. Your file never leaves your browser. The overlay is in the Atmorisk lab, open by invitation while it is tested: <a href="/lab/">open the lab</a>.</p>' +
         '<div class="cards"><div class="card"><h4>Any format</h4><p>CSV, Excel or shapefile; common column names recognised (OED-style); TIV split into building, contents and BI on hover.</p></div>' +
         '<div class="card"><h4>Any size</h4><p>Up to about 1 million locations directly, 10 million and more via Parquet, rolled into hexagons when zoomed out.</p></div>' +
-        '<div class="card"><h4>Live and forecast</h4><p>TIV inside warnings, outlooks and the NHC cone; forecast gust and rain per site with climatology percentiles.</p></div>' +
-        '<div class="card"><h4>History</h4><p>Every tornado, hail report and hurricane passage near each location.</p></div></div>';
+        '<div class="card"><h4>Live and forecast</h4><p>TIV inside warnings, outlooks and the NHC cone; 7-day GFS and ECMWF peak gust and wettest 24 h at every location, with Atlas 14 return periods.</p></div>' +
+        '<div class="card"><h4>History</h4><p>Every tornado, hail report and hurricane passage near each location.</p></div>' +
+        '<div class="card"><h4>Data quality</h4><p>Locations in the sea, in the wrong country, with swapped or rounded coordinates, stacked on one point, or with odd values, flagged as the file loads.</p></div>' +
+        '<div class="card"><h4>Scenarios and hotspots</h4><p>Move any past event or a drawn shape over the portfolio, and find the largest TIV inside any 1, 5 or 25 km circle.</p></div></div>';
     },
     climate: function () {
       return '<h1 id="sheetTitle">Climate: El Niño and La Niña</h1><div id="climateBody"><p class="muted">Loading CPC data…</p></div>';

@@ -3,7 +3,7 @@
 small land and built-up-area grid (about 1 km cells), so that sample locations fall on land, mostly in
 built-up areas, and never in the sea or a lake.
 
-Inputs: Natural Earth 1:10m land, lakes and urban areas (public domain), as GeoJSON:
+Inputs: Natural Earth 1:10m land, lakes, urban areas and admin_0_countries (public domain), as GeoJSON:
   https://github.com/nvkelso/natural-earth-vector/tree/master/geojson
   python scripts/exposure/build_metro_masks.py --ne DIR --metros lab/data/metros.json --out lab/data/metros.json
 
@@ -25,6 +25,9 @@ from shapely.strtree import STRtree
 STEP = 0.01      # degrees per cell
 FINE = 4         # drawn at STEP / FINE (about 250 m); a cell counts as land only if all its fine cells are land
 HALF = 1.2       # half-height of each city's grid, degrees of latitude
+
+
+FIX = {"Somaliland": "SO", "Northern Cyprus": "CY", "Siachen Glacier": "IN"}
 
 
 def load(path):
@@ -69,6 +72,15 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     land, lakes, urban = (load(f"{a.ne}/ne_10m_{n}.geojson") for n in ("land", "lakes", "urban_areas"))
+    # Countries, so a city's sample stays on its own side of a border (Hong Kong and Shenzhen, Singapore and Johor).
+    nations = {}
+    for f in json.load(open(f"{a.ne}/ne_10m_admin_0_countries.geojson"))["features"]:
+        p = f["properties"]
+        cc = p.get("ISO_A2_EH") if p.get("ISO_A2_EH") not in (None, "-99") else p.get("ISO_A2")
+        if cc in (None, "-99"):
+            cc = FIX.get(p.get("ADMIN"))
+        if cc and f.get("geometry"):
+            nations.setdefault(cc, []).append(shape(f["geometry"]))
     out = []
     src = json.load(open(a.metros))
     if isinstance(src, dict):   # an existing metros.json: rebuild its grids (edit its city list first to add cities)
@@ -80,6 +92,9 @@ def main():
         bx = box(x0, y0, x1, y1)
         fx, fy, fs = nx * FINE, ny * FINE, STEP / FINE
         fine_land = raster(land, bx, x0, y1, fx, fy, fs) & ~raster(lakes, bx, x0, y1, fx, fy, fs)
+        own = nations.get(cc)
+        if own:
+            fine_land &= raster((own, STRtree(own)), bx, x0, y1, fx, fy, fs)
         m_land = pool(fine_land, "all")
         m_land = np.array(Image.fromarray((m_land * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))) > 0   # keep off the shoreline
         m_urb = pool(raster(urban, bx, x0, y1, fx, fy, fs), "any") & m_land
@@ -90,7 +105,7 @@ def main():
         out.append({"city": name, "cc": cc, "area": area, "lat": lat, "lon": lon, "w": w, "f": fac,
                     "grid": {"lat1": round(y1, 4), "lon0": round(x0, 4), "step": STEP, "nx": nx, "ny": ny, "urban": nu, "land": nl, "deflate": b64}})
         print(f"{name:20s} {cc}  built-up cells {nu:6d}  land cells {nl:6d}  {len(b64) // 1024} KB")
-    json.dump({"source": "Natural Earth 1:10m land, lakes and urban areas (public domain), drawn at 0.0025 degrees and pooled to 0.01-degree cells (land only where all of a cell is land)", "cities": out},
+    json.dump({"source": "Natural Earth 1:10m land, lakes and urban areas (public domain), drawn at 0.0025 degrees and pooled to 0.01-degree cells (land only where all of a cell is land, inside the city's own country)", "cities": out},
               open(a.out, "w"), ensure_ascii=False, separators=(",", ":"))
 
 

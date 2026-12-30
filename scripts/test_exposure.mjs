@@ -59,5 +59,36 @@ check(csv.text.split("\n")[0].startsWith("LocNumber,LocName,") && csv.text.split
 let tokyo = await ask({ type: "inside", geoms: [{ type: "Point", coordinates: [139.69, 35.68] }], km: 50 });
 check(tokyo.data.n > 10000 && tokyo.data.ctry[0][0] === "JP", "query on 1M", { n: tokyo.data.n, c: tokyo.data.ctry });
 
+// data quality on a file with known problems
+const qrows = ["LocNumber,Latitude,Longitude,CountryCode,YearBuilt,BuildingTIV",
+  "SEA,40.0,-73.2,US,1990,1000000", "WRONGCTRY,50.937,6.959,FR,1990,1000000", "SWAP,-73.9855,40.7580,US,1990,1000000", "OK,40.75801,-73.98551,US,1990,1000000",
+  "COARSE,41.88,-87.63,US,1990,1000000", "ZERO,34.05221,-118.24369,US,1990,0", "Y2090,29.76043,-95.36980,US,2090,1000000", "HUGE,25.76168,-80.19179,US,1990,25000000000"];
+for (let k = 0; k < 12; k++) qrows.push("STACK" + k + ",39.95233,-75.16379,US,1990,500000");
+const qf = new File([qrows.join("\n")], "q.csv");
+o = await ask({ type: "open", file: qf }); l = await ask({ type: "load", mapping: o.mapping });
+const Q = l.summary.quality, fl = Object.fromEntries((Q.flags || []).map((f) => [f.bit, f.n]));
+check(fl[1] === 1 && fl[2] === 2 && fl[4] === 1 && fl[8] === 12 && fl[16] === 2 && fl[32] === 1 && fl[64] === 1 && fl[128] === 1, "quality flags", Q);
+const qc = await ask({ type: "qualityCsv", mask: 255 }), qtext = await qc.blob.text();
+check(qc.rows === 19 && /SWAP/.test(qtext) && /look swapped/.test(qtext) && /sea or lake/.test(qtext) && /,DE,/.test(qtext), "quality CSV", qtext.slice(0, 600));
+// forecast sampling on a tiny grid over North America
+const dom = { lat_min: 10, lat_max: 75, lon_min: -170, lon_max: -50 }, W = 121, H = 80, gust = new Float32Array(W * H).fill(30), rain = new Float32Array(W * H).fill(0.5), z = new Int16Array(W * H).fill(30), rp = new Float32Array(W * H);
+const pxOf = (lon, lat) => { const my = (v) => Math.log(Math.tan(Math.PI / 4 + v * Math.PI / 360)); return Math.round((my(lat) - my(75)) / (my(10) - my(75)) * (H - 1)) * W + Math.round((lon + 170) / 120 * (W - 1)); };
+gust[pxOf(-95.37, 29.76)] = 80; rain[pxOf(-95.37, 29.76)] = 9; rp[pxOf(-95.37, 29.76)] = 100;
+const fset = await ask({ type: "forecast", grids: [{ model: "gfs", run: "2026123000", runTime: "2026-12-30T00:00:00Z", domain: dom, w: W, h: H, gust, gustHr: z, rain, rainHr: z, rp }] });
+const fr = await ask({ type: "forecastRows" }), r74 = fr.data.rows.find((r) => r.label.startsWith("Peak gust 74")), r100 = fr.data.rows.find((r) => r.label.startsWith("24 h rain of a 100"));
+check(fset.data[0].inDom === 18 && r74.n === 1 && r74.top[0].id === "Y2090" && r100.n === 1, "forecast rows", { fset, r74, r100 });
+const fcsv = await (await ask({ type: "forecastCsv" })).blob.text();
+check(/GFS_PeakGust_mph/.test(fcsv) && /Y2090/.test(fcsv) && fcsv.trim().split("\n").length === 2, "forecast CSV", fcsv);
+// scenario shift: 111 km north is about one degree
+const sh = await ask({ type: "shift", geoms: [{ type: "Point", coordinates: [-75, 40] }], dx: 0, dy: 111.195 });
+check(Math.abs(sh.data[0].coordinates[1] - 41) < 1e-6, "scenario shift", sh.data);
+// hotspots on the 1M sample
+await ask({ type: "sample", n: 1000000 });
+let th = Date.now(); const hs = await ask({ type: "hotspots", km: 5, top: 10 }); const hsec = (Date.now() - th) / 1000;
+check(hs.data.length === 10 && hs.data.every((h, k) => k === 0 || hs.data[k - 1].tiv >= h.tiv) && hs.data[0].n > 100 && hs.data.every((a, i) => hs.data.every((b, j) => i === j || Math.hypot(a.lon - b.lon, a.lat - b.lat) > 0.05)), "hotspots", hs.data.slice(0, 3).map((h) => [h.lon, h.lat, h.n, h.tiv]));
+const s1m = await ask({ type: "sample", n: 1000000 });
+check(!s1m.summary.quality.n, "the synthetic sample passes its own data-quality check", s1m.summary.quality.flags);
+console.log("  hotspots 5 km on 1M in " + hsec.toFixed(1) + " s: top " + hs.data[0].top[0].city + " $" + (hs.data[0].tiv / 1e9).toFixed(1) + "B in " + hs.data[0].n + " locations");
+
 if (bad) process.exit(1);
-console.log("exposure reader test passed: xlsx, shapefile, csv, parquet (with text read back), polygon, radius, line, view, hexagons; 1M sample in " + secs.toFixed(1) + " s");
+console.log("exposure reader test passed: xlsx, shapefile, csv, parquet (with text read back), polygon, radius, line, view, hexagons, data quality, forecast, scenarios, hotspots; 1M sample in " + secs.toFixed(1) + " s");

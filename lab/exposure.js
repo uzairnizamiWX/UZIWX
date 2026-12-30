@@ -5,7 +5,7 @@
   var A = window.ATMO; if (!A || !A.map) return;
   var map = A.map, esc = A.esc, state = A.state;
   var $ = function (id) { return document.getElementById(id); };
-  var X = { loaded: false, summary: null, hex: null, mode: "", colour: A.readPref("x.colour", "tiv"), km: A.readPref("x.km", 15), show: true, popN: 0, mapping: null, headers: null };
+  var X = { scenarios: [], hotKm: 5, loaded: false, summary: null, hex: null, mode: "", colour: A.readPref("x.colour", "tiv"), km: A.readPref("x.km", 15), show: true, popN: 0, mapping: null, headers: null };
 
   // ---------- worker RPC ----------
   var W = new Worker("/lab/exposure-worker.js", { type: "module" }), reqN = 0, waits = {};
@@ -102,7 +102,7 @@
     return ask({ type: "load", mapping: mapping }).then(loaded).catch(function (e) { msg("Could not load: " + e.message, true); });
   }
   function loaded(r) {
-      X.loaded = true; X.summary = r.summary; X.hex = r.hex; recCache = {}; msg("");
+      X.loaded = true; X.summary = r.summary; X.hex = r.hex; recCache = {}; msg(""); resetExtras();
       ensureLayers(); X.mode = ""; refreshView(true); renderSummary(); updateGroups();
       var b = r.summary.box; if (b[0] <= b[2]) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 60, maxZoom: 9, duration: 800 });
   }
@@ -118,11 +118,16 @@
       (s.splitKnown ? splitBar(s) : "<p class='muted small'>No building, contents and BI split in this file: totals only.</p>") +
       "<div class='xtwo'><div><h4>Construction</h4>" + topList(s.cons, s.tiv) + "</div><div><h4>Occupancy</h4>" + topList(s.occ, s.tiv) + "</div></div>" +
       (s.ctry.length > 1 || (s.ctry[0] && s.ctry[0][0] !== "Unknown") ? "<div class='xtwo'><div><h4>Country</h4>" + topList(s.ctry, s.tiv) + "</div><div><h4>Largest locations</h4><ul class='xlist'>" + s.top.map(function (t) { return "<li><span title='" + esc(t.name || t.id) + "'>" + esc(t.name || t.id) + "</span><b>" + money(t.tiv) + "</b><em>" + esc([t.city, t.ctry].filter(function (x) { return x && x !== "Unknown"; }).join(", ")) + "</em></li>"; }).join("") + "</ul></div></div>" : "") +
-      "<div class='cmpctl'><label>Colour by <select id='xColour' class='insel'>" + [["tiv", "TIV"], ["cons", "Construction"], ["occ", "Occupancy"], ["year", "Year built"]].map(function (o) { return "<option value='" + o[0] + "'" + (X.colour === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+      "<div class='cmpctl'><label>Colour by <select id='xColour' class='insel'>" + [["tiv", "TIV"], ["cons", "Construction"], ["occ", "Occupancy"], ["year", "Year built"]].concat(X.fc ? [["fg", "Forecast peak gust"], ["fr", "Forecast wettest 24 h"]] : []).concat(s.quality && s.quality.n ? [["q", "Data quality issues"]] : []).map(function (o) { return "<option value='" + o[0] + "'" + (X.colour === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
       "<label>Around point events (storm reports, quakes, fires) <select id='xKm' class='insel'>" + [5, 15, 25, 50, 100].map(function (k) { return "<option value='" + k + "'" + (+X.km === k ? " selected" : "") + ">" + k + " km</option>"; }).join("") + "</select></label>" +
       "<label class='chk'><input type='checkbox' id='xShow'" + (X.show ? " checked" : "") + "> Show locations on the map</label></div>" +
-      "<h3>Under hazards now</h3><div id='xDash'><p class='muted small'>Checking live warnings, outlooks and reports…</p></div>" +
-      "<p class='muted small'>Click any warning, outlook area, fire, swath or report on the map to see the locations and TIV inside it.</p>";
+      "<details class='xsec' open><summary>Under hazards now</summary><div id='xDash'><p class='muted small'>Checking live warnings, outlooks and reports…</p></div>" +
+      "<p class='muted small'>Click any warning, outlook area, fire, swath or report on the map to see the locations and TIV inside it.</p></details>" +
+      "<details class='xsec' id='xQsec'" + (s.quality && s.quality.n ? " open" : "") + "><summary>Data quality" + (s.quality && s.quality.n ? " <span class='xbadge'>" + int(s.quality.n) + "</span>" : "") + "</summary><div id='xQ'>" + qualityHTML(s.quality) + "</div></details>" +
+      "<details class='xsec' id='xFsec'><summary>Forecast, next 7 days</summary><div id='xF'><p class='muted small'>Peak gust and the wettest 24 hours at every location in North America, from our latest GFS and ECMWF runs, with the rain ranked as a NOAA Atlas 14 return period where it applies (US).</p><button type='button' class='chip' id='xFgo'>Check the GFS and ECMWF forecasts</button></div></details>" +
+      "<details class='xsec' id='xHsec'><summary>Accumulation hotspots</summary><div id='xH'><p class='muted small'>The largest TIV inside any circle of the chosen radius, the way concentration is checked for fire-following, terrorism or a single large event.</p>" +
+      "<div class='btnrow'><select class='insel' id='xHkm'>" + [1, 5, 25].map(function (k) { return "<option value='" + k + "'" + (+X.hotKm === k ? " selected" : "") + ">" + k + " km radius</option>"; }).join("") + "</select><button type='button' class='chip' id='xHgo'>Find the top 10</button></div><div id='xHlist'></div></div></details>" +
+      "<details class='xsec' id='xSsec'><summary>Scenarios" + (X.scenarios.length ? " <span class='xbadge'>" + X.scenarios.length + "</span>" : "") + "</summary><div id='xS'>" + scenariosHTML() + "</div></details>";
     $("xSum").hidden = false; $("xDrop").hidden = true; document.querySelector(".xsample").hidden = true;
     if ($("xCols")) $("xCols").addEventListener("click", function () { showMapping(X.mapping || {}); });
     $("xClear").addEventListener("click", clearAll);
@@ -130,11 +135,22 @@
     $("xColour").addEventListener("change", function () { X.colour = this.value; A.savePref("x.colour", X.colour); paint(); renderLegend(); });
     $("xKm").addEventListener("change", function () { X.km = +this.value; A.savePref("x.km", X.km); updateGroups(); });
     $("xShow").addEventListener("change", function () { X.show = this.checked; X.mode = ""; refreshView(true); });
+    $("xFgo").addEventListener("click", function () { runForecast(); });
+    $("xHgo").addEventListener("click", function () { runHotspots(+$("xHkm").value); });
+    if (X.fc) renderForecastPanel();
+    if (X.hot) renderHotList();
     renderLegend();
   }
   function topList(list, tot) { return "<ul class='xlist'>" + list.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + money(r[1]) + "</b><em>" + pct(r[1], tot) + "</em></li>"; }).join("") + "</ul>"; }
+  // Forecast, hotspots and scenarios belong to one portfolio: a new file or a clear starts them again.
+  function resetExtras() {
+    X.fc = null; X.hot = null; X.scenarios = []; SC = null; card.hidden = true;
+    if (/^(fg|fr|q)$/.test(X.colour)) X.colour = "tiv";
+    ["x_hot_f", "x_hot_l", "x_hot_t", "x_scn_f", "x_scn_l", "x_scn_c"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+    ["x_hot", "x_hotp", "x_scn"].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
+  }
   function clearAll() {
-    ask({ type: "clear" }); X.loaded = false; X.summary = null; X.hex = null;
+    ask({ type: "clear" }); X.loaded = false; X.summary = null; X.hex = null; resetExtras();
     ["x_pts_c", "x_hex_f", "x_hex_l"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
     ["x_pts", "x_hex"].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
     $("xSum").hidden = true; $("xDrop").hidden = false; document.querySelector(".xsample").hidden = false; legend.hidden = true; msg("");
@@ -151,6 +167,9 @@
     if (X.colour === "cons") return catIndexColours("cons", X.summary.cons);
     if (X.colour === "occ") return catIndexColours("occ", X.summary.occ);
     if (X.colour === "year") return ["step", ["get", "y"], "#8a7fa6", 1800, "#ff5a5f", 1950, "#ffd34d", 1980, "#4fb3e8", 2000, "#3ccf8e"];
+    if (X.colour === "fg") return ["step", ["coalesce", ["get", "fg"], -1], "#3a3550", 0, "#6b6385", 40, "#ffd34d", 58, "#ff8a1a", 74, "#ff3b3b"];
+    if (X.colour === "fr") return ["step", ["coalesce", ["get", "fr"], -1], "#3a3550", 0, "#6b6385", 2, "#7fc7ff", 4, "#2f7bff", 8, "#c44dff"];
+    if (X.colour === "q") return ["case", ["==", ["coalesce", ["get", "q"], 0], 0], "#4a4560", "#ff3b3b"];
     return ["interpolate", ["linear"], ["get", "r"], 0, "#c4a3ff", 0.15, "#b45cff", 0.4, "#ff7ab8", 1, "#fff2a8"];
   }
   function ensureLayers() {
@@ -204,6 +223,9 @@
     var s = X.summary, h = "<b>Exposure</b> <span class='muted'>" + int(s.n) + " locations</span>";
     if (X.mode !== "pts") h += "<div class='xramp'></div><div class='xrampk'><span>$10K</span><span>$1M</span><span>$100M</span><span>$1B+</span></div><div class='muted'>TIV per hexagon. Zoom in for each location.</div>";
     else if (X.colour === "tiv") h += "<div class='xramp pt'></div><div class='xrampk'><span>smaller</span><span>larger TIV</span></div>";
+    else if (X.colour === "fg") h += [["#ff3b3b", "74 mph or more"], ["#ff8a1a", "58 to 73 mph"], ["#ffd34d", "40 to 57 mph"], ["#6b6385", "under 40 mph"], ["#3a3550", "outside the model area"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("") + "<div class='muted'>" + esc((X.fcModel || "gfs").toUpperCase()) + " peak gust, next 7 days</div>";
+    else if (X.colour === "fr") h += [["#c44dff", "8 in or more"], ["#2f7bff", "4 to 8 in"], ["#7fc7ff", "2 to 4 in"], ["#6b6385", "under 2 in"], ["#3a3550", "outside the model area"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("") + "<div class='muted'>" + esc((X.fcModel || "gfs").toUpperCase()) + " wettest 24 h, next 7 days</div>";
+    else if (X.colour === "q") h += "<div><i style='background:#ff3b3b'></i>has a data-quality issue</div><div><i style='background:#4a4560'></i>no issue found</div>";
     else if (X.colour === "year") h += [["#ff5a5f", "before 1950"], ["#ffd34d", "1950 to 1979"], ["#4fb3e8", "1980 to 1999"], ["#3ccf8e", "2000 on"], ["#8a7fa6", "unknown"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("");
     else { var top = X.colour === "cons" ? s.cons : s.occ; h += top.map(function (t, k) { return "<div><i style='background:" + PAL[k % PAL.length] + "'></i>" + esc(t[0]) + "</div>"; }).join("") + "<div><i style='background:#8a7fa6'></i>other</div>"; }
     if (X.viewNote) h += "<div class='muted'>" + esc(X.viewNote) + "</div>";
@@ -232,6 +254,7 @@
   });
   map.on("mouseleave", "x_pts_c", function () { tip.hidden = true; hoverI = -1; });
   A.clickGuard = function (e) {
+    if (DRAW) { DRAW.push([e.lngLat.lng, e.lngLat.lat]); drawShow(); return true; }
     if (!X.loaded || !map.getLayer("x_pts_c")) return false;
     var f = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: ["x_pts_c"] });
     if (f.length) {
@@ -277,6 +300,8 @@
     if (!X.loaded) return "";
     var hz = hazardOf(f, ll); if (!hz || !hz.geoms.length) return "";
     var n = ++X.popN, idn = "xpop" + n;
+    X.popHz = X.popHz || {}; var what = hz.what.replace(/^inside this |^in this |^within [\d.]+ km of this |^in the /, "").replace(/^\w/, function (c) { return c.toUpperCase(); }), pn = f.properties && (f.properties.name || f.properties.event) || "";
+    X.popHz[n] = { name: what + (pn && pn !== what ? ": " + pn + (f.properties.year ? " " + f.properties.year : "") : ""), geoms: hz.geoms, km: hz.km || 0 };
     ask({ type: "inside", geoms: hz.geoms, km: hz.km || 0 }).then(function (r) {
       var el = $(idn); if (!el) return;
       var s = r.data;
@@ -284,7 +309,8 @@
         (X.summary.splitKnown ? splitBar(s) : "") +
         (s.cons.length ? "<div class='muted small'>Construction: " + s.cons.slice(0, 3).map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "</div>" : "") +
         (s.occ.length ? "<div class='muted small'>Occupancy: " + s.occ.slice(0, 3).map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "</div>" : "") +
-        "<div class='muted small'>Largest: " + s.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</div>" : "<br><span class='muted'>None of your locations.</span>");
+        "<div class='muted small'>Largest: " + s.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</div>" : "<br><span class='muted'>None of your locations.</span>") +
+        "<div><a href='#' class='xuse' data-xscn='" + n + "'>Use as a scenario: move it over the portfolio ›</a></div>";
     });
     return "<div class='xpop' id='" + idn + "'><b>Your exposure " + esc(hz.what) + "</b><br><span class='muted'>Counting…</span></div>";
   });
@@ -323,6 +349,221 @@
   });
   A.dataHooks.push(function (id) { if (X.loaded && /^(nws_alerts|eccc_alerts|spc|lsr|hist_fire|ca_fire)$/.test(id)) updateGroups(); });
 
+
+
+  // ---------- data quality ----------
+  function qualityHTML(q) {
+    if (!q) return "<p class='muted small'>Not checked.</p>";
+    if (q.error) return "<p class='muted small'>The quality check could not run: " + esc(q.error) + "</p>";
+    var sk = q.skipped ? "<p class='muted small'>" + int(q.skipped) + " rows had no usable latitude and longitude and were left out.</p>" : "";
+    if (!q.n) return "<p class='xok'>No issues found: every location is on land, in the country its row names, with sensible values.</p>" + sk;
+    return "<p class='muted small'>" + int(q.n) + " location" + (q.n > 1 ? "s" : "") + " (" + money(q.tiv) + ", " + pct(q.tiv, X.summary.tiv) + " of TIV) " + (q.n > 1 ? "have" : "has") + " at least one issue. Checked against Natural Earth coastlines, lakes and borders at about 5 km.</p>" +
+      "<ul class='xqlist'>" + q.flags.map(function (f) { return "<li><span>" + esc(f.label) + "</span><b>" + int(f.n) + "</b><em>" + money(f.tiv) + "</em></li>"; }).join("") + "</ul>" + sk +
+      "<div class='btnrow'><button type='button' class='chip' id='xQshow'>Show them on the map</button><button type='button' class='chip' id='xQdl'>Download the flagged rows (CSV)</button></div>";
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.id === "xQshow") { X.colour = "q"; A.savePref("x.colour", X.colour); if ($("xColour")) $("xColour").value = "q"; paint(); renderLegend(); A.closePop(); var b = X.summary.box; map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 60, maxZoom: 9 }); }
+    else if (e.target.id === "xQdl") { var bt = e.target; bt.textContent = "Preparing…"; ask({ type: "qualityCsv", mask: 255 }).then(function (r) { save(r.blob, slug() + "-data-quality.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
+  });
+
+  // ---------- forecast at each location ----------
+  X.fcModel = A.readPref("x.fcModel", "gfs");
+  function loadFrames(m, field, hours) {
+    var out = {}, i = 0;
+    var next = function () { if (i >= hours.length) return Promise.resolve(); var h = hours[i++]; return WXModels.frame(m, field, h).then(function (f) { out[h] = f; }, function () {}).then(next); };
+    return Promise.all([next(), next(), next(), next()]).then(function () { return out; });
+  }
+  function fcModel(model, note) {
+    return WXModels.manifest(model).then(function (m) {
+      var fg = m.fields.gust, fa = m.fields.apcp;
+      if (!fg && !fa) throw new Error("no gust or rain fields in the " + model.toUpperCase() + " run");
+      var gh = fg ? fg.hours.filter(function (h) { return h > 0 && h <= 168; }) : [], ah = fa ? fa.hours.filter(function (h) { return h <= 168; }) : [];
+      note(model.toUpperCase() + ": loading " + (gh.length + ah.length) + " frames…");
+      return Promise.all([loadFrames(m, "gust", gh), loadFrames(m, "apcp", ah), fa ? WXModels.climo("atlas14").catch(function () { return null; }) : null]).then(function (r) {
+        var G = r[0], R = r[1], cl = r[2], any = G[gh[0]] || R[ah[ah.length - 1]]; if (!any) throw new Error("frames did not load");
+        var w = any.w, h = any.h, n = w * h, gust = new Float32Array(n).fill(NaN), gustHr = new Int16Array(n), rain = new Float32Array(n).fill(NaN), rainHr = new Int16Array(n), k;
+        gh.forEach(function (hr) { var f = G[hr]; if (!f || f.w !== w) return; for (k = 0; k < n; k++) { var v = f.vals[k]; if (v === v && !(gust[k] >= v)) { gust[k] = v; gustHr[k] = hr; } } });
+        ah.forEach(function (hr) { var a = R[hr], b = hr >= 24 ? R[hr - 24] : hr === 24 ? null : undefined; if (!a || a.w !== w || hr < 24 || (hr > 24 && !b)) return;
+          for (k = 0; k < n; k++) { var v = a.vals[k] - (b ? b.vals[k] : 0); if (v === v && !(rain[k] >= v)) { rain[k] = Math.max(0, v); rainHr[k] = hr; } } });
+        if (!ah.length) rain.fill(NaN);
+        var rp = null;
+        if (cl && cl.m && cl.m.aris) { var g0 = cl.grids[String(cl.m.aris[0])]; if (g0 && g0.w === w && g0.h === h) { rp = WXModels.classifyRP(rain, cl.m.aris.map(function (a) { return cl.grids[String(a)].vals; }), cl.m.aris, 0.1); for (k = 0; k < n; k++) if (rp[k] !== rp[k]) rp[k] = 0; } }
+        return { model: model, run: m.run, runTime: m.run_time, domain: m.domain, w: w, h: h, gust: gust, gustHr: gustHr, rain: rain, rainHr: rainHr, rp: rp, hasRain: !!ah.length };
+      });
+    });
+  }
+  function runForecast() {
+    var el = $("xF"); if (!el || !window.WXModels) return;
+    var note = function (t) { var p = el.querySelector(".xfnote") || el.appendChild(Object.assign(document.createElement("p"), { className: "muted small xfnote" })); p.textContent = t; };
+    var btn = $("xFgo"); if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+    var got = [], errs = [];
+    var one = function (mdl) { return fcModel(mdl, note).then(function (g) { got.push(g); }, function (e) { errs.push(mdl.toUpperCase() + ": " + e.message); }); };
+    one("gfs").then(function () { return one("ecmwf"); }).then(function () {
+      if (!got.length) { note("No forecast could be loaded. " + errs.join(" · ")); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } return; }
+      return ask({ type: "forecast", grids: got }).then(function () { return ask({ type: "forecastRows" }); }).then(function (r) {
+        msg(""); X.fc = r.data; X.fc.errs = errs; X.fc.hasRain = got.some(function (g) { return g.hasRain; });
+        if (!X.fc.meta[X.fcModel]) X.fcModel = Object.keys(X.fc.meta)[0];
+        return ask({ type: "viewModel", model: X.fcModel });
+      }).then(function () { renderSummary(); var d = $("xFsec"); if (d) d.open = true; X.mode = ""; refreshView(true); if ($("xrep")) { runReport.full = true; runReport(); } });
+    });
+  }
+  function fcRowsHTML(rows, compact) {
+    var tot = X.summary.tiv, by = {};
+    rows.forEach(function (r) { (by[r.model] = by[r.model] || []).push(r); });
+    return Object.keys(by).map(function (m) {
+      var meta = X.fc.meta[m], list = by[m];
+      return "<h4 class='xrsec'>" + esc(m.toUpperCase()) + " <span class='muted'>run " + esc(String(meta.run).slice(0, 8)) + " " + esc(String(meta.run).slice(8)) + "z · " + int(meta.inDom) + " locations in the model area</span></h4>" +
+        "<table class='tbl xrt'><thead><tr><th>Forecast</th><th>Locations</th><th>TIV</th><th>Share</th>" + (compact ? "" : "<th>Building · Contents · BI</th>") + "</tr></thead><tbody>" +
+        list.map(function (r) {
+          return "<tr class='xrrow'><td>" + esc(r.label) + "</td><td>" + int(r.n) + "</td><td><b>" + money(r.tiv) + "</b></td><td>" + pct(r.tiv, tot) + "</td>" + (compact ? "" : "<td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td>") + "</tr>" +
+            "<tr class='xrdet' hidden><td colspan='" + (compact ? 4 : 5) + "'>" + (r.n ? "Largest: " + r.top.map(function (t) { return "<a href='#' data-fly='" + t.lon + "," + t.lat + "'>" + esc(t.name || t.id) + "</a> " + money(t.tiv) + " (" + Math.round(t.gust) + " mph, " + (t.rain === t.rain ? t.rain.toFixed(1) + " in" : "no rain data") + ")"; }).join(" · ") : "None.") + "</td></tr>";
+        }).join("") + "</tbody></table>" + (meta.hasRp ? "" : "<p class='muted small'>No Atlas 14 return periods for this run" + (X.fc.hasRain ? " (they cover the US only, on the GFS grid)" : " (no rain in this run)") + ".</p>");
+    }).join("");
+  }
+  function renderForecastPanel() {
+    var el = $("xF"); if (!el || !X.fc) return;
+    var rows = X.fc.rows.filter(function (r) { return r.n > 0; });
+    el.innerHTML = (rows.length ? fcRowsHTML(rows, true) : "<p class='xok'>No location reaches 40 mph gusts or 2 in of rain in 24 hours in the next 7 days.</p>") +
+      (X.fc.errs.length ? "<p class='muted small'>" + esc(X.fc.errs.join(" · ")) + "</p>" : "") +
+      "<div class='btnrow'>" + Object.keys(X.fc.meta).map(function (m) { return "<button type='button' class='chip" + (X.fcModel === m ? " on" : "") + "' data-fcm='" + m + "'>Map " + m.toUpperCase() + "</button>"; }).join("") +
+      "<button type='button' class='chip' id='xFcol'>Colour by peak gust</button><button type='button' class='chip' id='xFdl'>Download (CSV)</button><button type='button' class='chip' id='xFgo'>Refresh</button></div>";
+    $("xFgo").addEventListener("click", function () { runForecast(); });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-fcm]");
+    if (b) { X.fcModel = b.getAttribute("data-fcm"); A.savePref("x.fcModel", X.fcModel); ask({ type: "viewModel", model: X.fcModel }).then(function () { X.mode = ""; refreshView(true); renderForecastPanel(); renderLegend(); }); return; }
+    if (e.target.id === "xFcol") { X.colour = "fg"; A.savePref("x.colour", X.colour); if ($("xColour")) $("xColour").value = "fg"; paint(); renderLegend(); return; }
+    if (e.target.id === "xFdl") { var bt = e.target; bt.textContent = "Preparing…"; ask({ type: "forecastCsv" }).then(function (r) { save(r.blob, slug() + "-forecast-7-days.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
+  });
+
+  // ---------- accumulation hotspots ----------
+  function circlePoly(lon, lat, km) { var ring = []; for (var a = 0; a <= 64; a++) { var t = a / 64 * 2 * Math.PI; ring.push([lon + km / (111.195 * Math.cos(lat * Math.PI / 180)) * Math.cos(t), lat + km / 111.195 * Math.sin(t)]); } return { type: "Polygon", coordinates: [ring] }; }
+  function hotLayers() {
+    if (!X.hot || !map.isStyleLoaded()) return;
+    var fc = { type: "FeatureCollection", features: X.hot.list.map(function (h, k) { return { type: "Feature", geometry: circlePoly(h.lon, h.lat, X.hot.km), properties: { rank: String(k + 1) } }; }) },
+      pts = { type: "FeatureCollection", features: X.hot.list.map(function (h, k) { return { type: "Feature", geometry: { type: "Point", coordinates: [h.lon, h.lat] }, properties: { rank: String(k + 1), label: "#" + (k + 1) + " " + money(h.tiv) } }; }) };
+    if (!map.getSource("x_hot")) map.addSource("x_hot", { type: "geojson", data: fc }); else map.getSource("x_hot").setData(fc);
+    if (!map.getSource("x_hotp")) map.addSource("x_hotp", { type: "geojson", data: pts }); else map.getSource("x_hotp").setData(pts);
+    if (!map.getLayer("x_hot_f")) map.addLayer({ id: "x_hot_f", type: "fill", source: "x_hot", paint: { "fill-color": "#ffd34d", "fill-opacity": 0.12 } });
+    if (!map.getLayer("x_hot_l")) map.addLayer({ id: "x_hot_l", type: "line", source: "x_hot", paint: { "line-color": "#ffd34d", "line-width": 2 } });
+    if (!map.getLayer("x_hot_t")) map.addLayer({ id: "x_hot_t", type: "symbol", source: "x_hotp", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, -1.4], "text-allow-overlap": true }, paint: { "text-color": "#ffd34d", "text-halo-color": "#07060c", "text-halo-width": 1.5 } });
+  }
+  A.styleHooks.push(function () { hotLayers(); scnLayers(); });
+  function runHotspots(km) {
+    X.hotKm = km; var el = $("xHlist"); if (el) el.innerHTML = "<p class='muted small'>Searching…</p>";
+    ask({ type: "hotspots", km: km, top: 10 }).then(function (r) { msg(""); X.hot = { km: km, list: r.data }; hotLayers(); renderHotList(); if ($("xrep")) { runReport.full = true; runReport(); } });
+  }
+  function hotTable(compact) {
+    var tot = X.summary.tiv;
+    return "<table class='tbl xrt'><thead><tr><th>#</th><th>Near</th><th>Locations</th><th>TIV</th><th>Share</th>" + (compact ? "" : "<th>Largest</th>") + "</tr></thead><tbody>" + X.hot.list.map(function (h, k) {
+      var near = h.top[0] ? [h.top[0].city, h.top[0].ctry].filter(function (x) { return x && x !== "Unknown"; }).join(", ") : "";
+      return "<tr><td>" + (k + 1) + "</td><td><a href='#' data-fly='" + h.lon + "," + h.lat + "'>" + esc(near || (h.lat.toFixed(3) + ", " + h.lon.toFixed(3))) + "</a></td><td>" + int(h.n) + "</td><td><b>" + money(h.tiv) + "</b></td><td>" + pct(h.tiv, tot) + "</td>" +
+        (compact ? "" : "<td class='muted'>" + h.top.map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</td>") + "</tr>";
+    }).join("") + "</tbody></table>";
+  }
+  function renderHotList() {
+    var el = $("xHlist"); if (!el || !X.hot) return;
+    el.innerHTML = "<p class='muted small'>Circles of " + X.hot.km + " km radius, not overlapping, largest first.</p>" + hotTable(true) +
+      "<div class='btnrow'><button type='button' class='chip' id='xHdl'>Download (CSV)</button><button type='button' class='chip' id='xHclr'>Clear the circles</button></div>";
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.id === "xHclr") { X.hot = null; ["x_hot_f", "x_hot_l", "x_hot_t"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); }); $("xHlist").innerHTML = ""; return; }
+    if (e.target.id === "xHdl") {
+      var q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var lines = ["Rank,RadiusKm,CentreLatitude,CentreLongitude,Locations,TIV,BuildingTIV,ContentsTIV,BITIV,ShareOfPortfolio,LargestLocations"];
+      X.hot.list.forEach(function (h, k) { lines.push([k + 1, X.hot.km, h.lat.toFixed(5), h.lon.toFixed(5), h.n, Math.round(h.tiv), Math.round(h.bldg), Math.round(h.cont), Math.round(h.bi), (h.tiv / X.summary.tiv).toFixed(6), h.top.map(function (t) { return (t.name || t.id) + " (" + Math.round(t.tiv) + ")"; }).join("; ")].map(q).join(",")); });
+      save(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), slug() + "-hotspots-" + X.hot.km + "km.csv");
+    }
+  });
+
+  // ---------- scenarios: a past event or a drawn shape, moved anywhere ----------
+  var SC = null;   // the scenario being edited: { name, geoms, km, dx, dy, base, moved }
+  function scenariosHTML() {
+    return "<p class='muted small'>Take any event on the map (click it, then <b>Use as a scenario</b> in its popup), or draw your own shape. Then move it to see how much of your portfolio it would hit somewhere else.</p>" +
+      "<div class='btnrow'><button type='button' class='chip' id='xSdraw'>Draw a shape</button></div>" +
+      (X.scenarios.length ? "<table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th></tr></thead><tbody>" + X.scenarios.map(function (c, k) { return "<tr><td><a href='#' data-scn='" + k + "'>" + esc(c.name) + "</a></td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td></tr>"; }).join("") + "</tbody></table>" : "");
+  }
+  function scnDesc(c) { return c.dx || c.dy ? "moved " + (c.dy ? Math.abs(c.dy) + " km " + (c.dy > 0 ? "north" : "south") : "") + (c.dx && c.dy ? " and " : "") + (c.dx ? Math.abs(c.dx) + " km " + (c.dx > 0 ? "east" : "west") : "") : "as it happened"; }
+  var card = document.createElement("div"); card.className = "xscard"; card.hidden = true; document.querySelector(".stage").appendChild(card);
+  function scnLayers() {
+    if (!SC || !map.isStyleLoaded()) return;
+    var fc = function (gs, kind) { return { type: "FeatureCollection", features: gs.map(function (g) { return { type: "Feature", geometry: g, properties: { k: kind } }; }) }; };
+    var data = { type: "FeatureCollection", features: fc(SC.geoms, "base").features.concat(fc(SC.shifted || SC.geoms, "moved").features) };
+    if (!map.getSource("x_scn")) map.addSource("x_scn", { type: "geojson", data: data }); else map.getSource("x_scn").setData(data);
+    var poly = ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]];
+    if (!map.getLayer("x_scn_f")) map.addLayer({ id: "x_scn_f", type: "fill", source: "x_scn", filter: ["all", poly, ["==", ["get", "k"], "moved"]], paint: { "fill-color": "#ff5a5f", "fill-opacity": 0.18 } });
+    if (!map.getLayer("x_scn_l")) map.addLayer({ id: "x_scn_l", type: "line", source: "x_scn", paint: { "line-color": ["case", ["==", ["get", "k"], "moved"], "#ff5a5f", "#c4a3ff"], "line-width": ["case", ["==", ["get", "k"], "moved"], 2.5, 1.5], "line-dasharray": ["case", ["==", ["get", "k"], "moved"], ["literal", [1, 0]], ["literal", [2, 2]]] } });
+    if (!map.getLayer("x_scn_c")) map.addLayer({ id: "x_scn_c", type: "circle", source: "x_scn", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": ["case", ["==", ["get", "k"], "moved"], "#ff5a5f", "#c4a3ff"] } });
+  }
+  function scnClearMap() { ["x_scn_f", "x_scn_l", "x_scn_c"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); }); if (map.getSource("x_scn")) map.removeSource("x_scn"); }
+  function startScenario(name, geoms, km) {
+    SC = { name: name, geoms: geoms, km: km || 0, dx: 0, dy: 0, shifted: null, base: null, moved: null };
+    document.querySelectorAll(".maplibregl-popup").forEach(function (p) { p.remove(); });
+    A.closePop(); renderCard(); runScenario(true);
+    A.flyBox(A.bboxOf(geoms.map(function (g) { return { geometry: g }; })), 9);
+  }
+  function runScenario(first) {
+    if (!SC) return;
+    var c = SC;
+    ask({ type: "shift", geoms: c.geoms, dx: c.dx, dy: c.dy }).then(function (r) {
+      c.shifted = r.data; scnLayers();
+      return Promise.all([first || !c.base ? ask({ type: "inside", geoms: c.geoms, km: c.km }) : Promise.resolve({ data: c.base }), ask({ type: "inside", geoms: c.shifted, km: c.km })]);
+    }).then(function (rs) { msg(""); if (SC !== c) return; c.base = rs[0].data; c.moved = rs[1].data; renderCard(); });
+  }
+  function renderCard() {
+    if (!SC) { card.hidden = true; return; }
+    var c = SC, b = c.base, m = c.moved, d = b && m ? m.tiv - b.tiv : 0;
+    card.innerHTML = "<header><b>Scenario</b><span class='muted'>" + esc(c.name) + "</span><button type='button' class='ghost' id='xScX' aria-label='Close the scenario'>×</button></header>" +
+      (c.km ? "<p class='muted small'>Counting locations within " + c.km + " km of the " + (/Line/.test((c.geoms[0] || {}).type) ? "track" : "points") + ".</p>" : "") +
+      "<div class='xsgrid'><div><span class='muted'>As it happened</span><b>" + (b ? money(b.tiv) : "…") + "</b><em>" + (b ? int(b.n) + " locations" : "") + "</em></div>" +
+      "<div><span class='muted'>" + esc(c.dx || c.dy ? scnDesc(c) : "Moved") + "</span><b>" + (m ? money(m.tiv) : "…") + "</b><em>" + (m ? int(m.n) + " locations" : "") + "</em></div></div>" +
+      (b && m && (c.dx || c.dy) ? "<p class='xsdiff " + (d >= 0 ? "up" : "down") + "'>" + (d >= 0 ? "+" : "−") + money(Math.abs(d)) + " TIV (" + (b.tiv ? (d >= 0 ? "+" : "−") + Math.round(Math.abs(d) / b.tiv * 100) + "%" : "from zero") + ")</p>" : "") +
+      "<div class='xsmove'><label>North and south <input type='range' id='xSdy' min='-500' max='500' step='5' value='" + c.dy + "'><output>" + (c.dy > 0 ? c.dy + " km N" : c.dy < 0 ? -c.dy + " km S" : "0") + "</output></label>" +
+      "<label>East and west <input type='range' id='xSdx' min='-500' max='500' step='5' value='" + c.dx + "'><output>" + (c.dx > 0 ? c.dx + " km E" : c.dx < 0 ? -c.dx + " km W" : "0") + "</output></label>" +
+      (c.km ? "<label>Distance <select class='insel' id='xSkm'>" + [1, 1.5, 5, 15, 25, 50, 100, 150, 200].map(function (k) { return "<option" + (c.km === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label>" : "") + "</div>" +
+      (m && m.top.length ? "<p class='muted small'>Largest hit: " + m.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</p>" : "") +
+      "<div class='btnrow'><button type='button' class='chip' id='xS0'>Reset</button><button type='button' class='presetbtn' id='xSsave'>Add to the report</button><button type='button' class='chip' id='xSdl'>Locations (CSV)</button></div>";
+    card.hidden = false;
+  }
+  var scnT = null;
+  card.addEventListener("input", function (e) {
+    if (!SC) return;
+    if (e.target.id === "xSdy") SC.dy = +e.target.value; else if (e.target.id === "xSdx") SC.dx = +e.target.value; else return;
+    e.target.nextElementSibling.textContent = e.target.id === "xSdy" ? (SC.dy > 0 ? SC.dy + " km N" : SC.dy < 0 ? -SC.dy + " km S" : "0") : (SC.dx > 0 ? SC.dx + " km E" : SC.dx < 0 ? -SC.dx + " km W" : "0");
+    clearTimeout(scnT); scnT = setTimeout(function () { runScenario(false); }, 120);
+  });
+  card.addEventListener("change", function (e) { if (e.target.id === "xSkm" && SC) { SC.km = +e.target.value; SC.base = null; runScenario(true); } });
+  card.addEventListener("click", function (e) {
+    var id = e.target.id;
+    if (id === "xScX") { SC = null; card.hidden = true; scnClearMap(); }
+    else if (id === "xS0") { SC.dx = SC.dy = 0; runScenario(false); }
+    else if (id === "xSsave" && SC && SC.moved) { X.scenarios.push({ name: SC.name + ", " + scnDesc(SC), geoms: SC.shifted, km: SC.km, moved: SC.moved, base: SC.base, dx: SC.dx, dy: SC.dy }); e.target.textContent = "Added"; if ($("xS")) $("xS").innerHTML = scenariosHTML(); if ($("xrep")) { runReport.full = true; runReport(); } }
+    else if (id === "xSdl" && SC) { var bt = e.target; bt.textContent = "Preparing…";
+      ask({ type: "export", cap: 1000000, groups: [{ key: "scn", geoms: SC.shifted || SC.geoms, km: SC.km, section: "Scenario", hazard: SC.name, event: scnDesc(SC) }] }).then(function (r) { save(r.blob, slug() + "-scenario.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
+  });
+  document.addEventListener("click", function (e) {
+    var u = e.target.closest && e.target.closest("[data-xscn]"); if (u) { e.preventDefault(); var hz = X.popHz[+u.getAttribute("data-xscn")]; if (hz) startScenario(hz.name, hz.geoms, hz.km); return; }
+    var s2 = e.target.closest && e.target.closest("a[data-scn]"); if (s2) { e.preventDefault(); var c = X.scenarios[+s2.getAttribute("data-scn")]; startScenario(c.name, c.geoms, c.km); return; }
+    if (e.target.id === "xSdraw") startDraw();
+  });
+  // Drawing: click to add corners, double-click (or Finish) to close the shape; Esc cancels.
+  var DRAW = null;
+  function startDraw() {
+    A.closePop(); DRAW = []; map.doubleClickZoom.disable(); map.getCanvas().style.cursor = "crosshair";
+    card.innerHTML = "<header><b>Draw a shape</b><button type='button' class='ghost' id='xDx'>×</button></header><p class='muted small'>Click the map to add corners. Double-click or press Finish to close the shape.</p><div class='btnrow'><button type='button' class='presetbtn' id='xDok'>Finish</button><button type='button' class='chip' id='xDundo'>Undo</button></div>";
+    card.hidden = false;
+  }
+  function drawData() { var c = DRAW.slice(); return { type: "FeatureCollection", features: c.length >= 2 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: c.length >= 3 ? c.concat([c[0]]) : c }, properties: {} }] : [] }; }
+  function drawShow() { if (!map.getSource("x_draw")) { map.addSource("x_draw", { type: "geojson", data: drawData() }); map.addLayer({ id: "x_draw_l", type: "line", source: "x_draw", paint: { "line-color": "#ffd34d", "line-width": 2, "line-dasharray": [2, 1] } }); } else map.getSource("x_draw").setData(drawData()); }
+  function endDraw(keep) {
+    var pts = DRAW; DRAW = null; map.getCanvas().style.cursor = ""; setTimeout(function () { map.doubleClickZoom.enable(); }, 300);
+    if (map.getLayer("x_draw_l")) map.removeLayer("x_draw_l"); if (map.getSource("x_draw")) map.removeSource("x_draw");
+    if (keep && pts && pts.length >= 3) { X.drawN = (X.drawN || 0) + 1; startScenario("Drawn shape " + X.drawN, [{ type: "Polygon", coordinates: [pts.concat([pts[0]])] }], 0); } else card.hidden = !SC;
+    if (!keep && SC) renderCard();
+  }
+  card.addEventListener("click", function (e) { if (e.target.id === "xDok") endDraw(true); else if (e.target.id === "xDx") endDraw(false); else if (e.target.id === "xDundo" && DRAW) { DRAW.pop(); drawShow(); } });
+  map.on("dblclick", function (e) { if (DRAW) { e.preventDefault(); endDraw(true); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && DRAW) endDraw(false); });
 
   // ---------- exposure report: portfolio, current hazards and history; view, print or download ----------
   X.hurKm = A.readPref("x.hurKm", 100);
@@ -408,16 +649,20 @@
     var s = X.summary;
     return "<div class='xreport' id='xrep'><h1 id='sheetTitle'>Exposure report</h1><p class='lede'>" + esc(s.file) + " · generated " + esc(new Date().toLocaleString()) + "</p>" +
       "<div class='btnrow xrtools'><button type='button' class='presetbtn' data-xdl='summary'>Download summary (CSV)</button><button type='button' class='chip' data-xdl='cur'>Locations under current hazards (CSV)</button>" +
-      "<button type='button' class='chip' data-xdl='hist'>Locations hit historically (CSV)</button><button type='button' class='chip' data-xdl='html'>Save report (HTML)</button><button type='button' class='chip' data-xdl='print'>Print or save as PDF</button></div>" +
+      "<button type='button' class='chip' data-xdl='hist'>Locations hit historically (CSV)</button>" + (X.fc ? "<button type='button' class='chip' data-xdl='fc'>Forecast at each location (CSV)</button>" : "") + "<button type='button' class='chip' data-xdl='html'>Save report (HTML)</button><button type='button' class='chip' data-xdl='print'>Print or save as PDF</button></div>" +
       "<div class='cmpctl xrset'><label>Point events (storm reports, hail, wind, fires) <select class='insel' id='xrKm'>" + [5, 15, 25, 50, 100].map(function (k) { return "<option" + (+X.km === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label>" +
       "<label>Hurricane and cyclone tracks <select class='insel' id='xrHur'>" + [50, 100, 150, 200].map(function (k) { return "<option" + (+X.hurKm === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label></div>" +
       "<h2>Portfolio</h2><div class='statgrid xstats'><div class='stat'><b>" + int(s.n) + "</b><span>locations</span></div><div class='stat'><b>" + money(s.tiv) + "</b><span>total TIV</span></div><div class='stat'><b>" + money(s.n ? s.tiv / s.n : 0) + "</b><span>average</span></div></div>" +
       (s.splitKnown ? splitBar(s) : "") +
       "<div class='xgrid'>" + [["Construction", s.cons], ["Occupancy", s.occ], s.ctry.length > 1 ? ["Country", s.ctry] : null, s.yearBands && s.yearBands.length ? ["Year built", s.yearBands] : null, s.storyBands && s.storyBands.length ? ["Stories", s.storyBands] : null]
         .filter(Boolean).map(function (x) { return "<div><h4>" + x[0] + "</h4>" + bandList(x[1], s.tiv) + "</div>"; }).join("") + "</div>" +
+      "<h2>Data quality</h2><div id='xrQ'>" + qualityHTML(s.quality).replace(/<div class='btnrow'>[\s\S]*<\/div>$/, "") + "</div>" +
       "<h2>Under current hazards <span class='muted'>(live feeds, as of " + esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ")</span></h2><div id='xrCur'><p class='muted'>Working out…</p></div>" +
       "<h2>Historical hazards</h2><p class='muted small'>Events from the history layers that are loaded, with the years and filters set in the History menu. Change them there and the report updates.</p><div id='xrHist'><p class='muted'>Working out…</p></div>" +
-      "<p class='muted small xrfoot'>Atmorisk by UziWX lab. Exposure is counted where a location falls inside a hazard shape, or within the stated distance of a point or track. Live feeds are NWS, ECCC, SPC, MeteoAlarm, JMA, GDACS, USGS and model forecast tracks; history is SPC, HURDAT2, NIFC, CWFIS/NBAC, NWS DAT and GDACS. Not an official forecast or a loss estimate." +
+      "<h2>Forecast, next 7 days</h2><div id='xrF'>" + (X.fc ? fcRowsHTML(X.fc.rows, false) : "<p class='muted'>Not checked yet. <button type='button' class='chip' id='xrFgo'>Check the GFS and ECMWF forecasts</button></p>") + "</div>" +
+      "<h2>Accumulation hotspots</h2><div id='xrH'>" + (X.hot ? "<p class='muted small'>The 10 largest non-overlapping circles of " + X.hot.km + " km radius.</p>" + hotTable(false) : "<p class='muted'>Not run yet. <button type='button' class='chip' id='xrHgo'>Find the top 10 within 5 km</button></p>") + "</div>" +
+      (X.scenarios.length ? "<h2>Scenarios</h2><table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th><th>Share</th><th>As it happened</th></tr></thead><tbody>" + X.scenarios.map(function (c) { return "<tr><td>" + esc(c.name) + "</td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td><td>" + pct(c.moved.tiv, s.tiv) + "</td><td class='muted'>" + (c.base ? money(c.base.tiv) + " in " + int(c.base.n) + " locations" : "") + "</td></tr>"; }).join("") + "</tbody></table>" : "") +
+      "<p class='muted small xrfoot'>Atmorisk by UziWX lab. Exposure is counted where a location falls inside a hazard shape, or within the stated distance of a point or track. Live feeds are NWS, ECCC, SPC, MeteoAlarm, JMA, GDACS, USGS and model forecast tracks; history is SPC, HURDAT2, NIFC, CWFIS/NBAC, NWS DAT and GDACS. Forecasts are our own processing of NOAA GFS and ECMWF open data; return periods are NOAA Atlas 14. Not an official forecast or a loss estimate." +
       (s.kind === "sample" ? " The portfolio is synthetic: every location and value is invented." : "") + "</p></div>";
   };
   function openReport() {
@@ -429,6 +674,8 @@
     clearTimeout(repT);
     repT = setTimeout(function () {
       if (!$("xrep")) return;
+      var keep = $("xrep").parentNode, y = keep.scrollTop;
+      if (runReport.full) { runReport.full = false; keep.innerHTML = A.SHEETS.xreport(); keep.scrollTop = y; }
       ["cur", "hist"].forEach(function (which) {
         var b = which === "cur" ? currentGroups() : historyGroups(), el = $(which === "cur" ? "xrCur" : "xrHist");
         REP[which] = { groups: b.groups, rows: null };
@@ -452,16 +699,23 @@
     var all = t.closest && t.closest(".xrall"); if (all) { all.previousElementSibling.querySelectorAll(".xrmore").forEach(function (r) { r.classList.remove("xrmore"); }); all.remove(); return; }
     var ld = t.closest && t.closest("[data-xload]"); if (ld) { ld.textContent = "Loading…"; ld.disabled = true; A.turnOn([ld.getAttribute("data-xload")]); return; }
     var dl = t.closest && t.closest("[data-xdl]"); if (dl) download(dl.getAttribute("data-xdl"), dl);
+    if (t.id === "xrFgo") { t.textContent = "Checking…"; t.disabled = true; runForecast(); }
+    if (t.id === "xrHgo") { t.textContent = "Searching…"; runHotspots(5); }
   });
   function save(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
   function slug() { var f = X.summary.kind === "sample" ? "atmorisk-sample-" + X.summary.n : (X.summary.file || "portfolio").replace(/\.[a-z]+$/i, ""); return f.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60).toLowerCase() + "-exposure-" + new Date().toISOString().slice(0, 10); }
   function download(kind, btn) {
     var q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     if (kind === "print") { window.print(); return; }
+    if (kind === "fc") { btn.textContent = "Preparing…"; ask({ type: "forecastCsv" }).then(function (r) { save(r.blob, slug() + "-forecast-7-days.csv"); btn.textContent = int(r.rows) + " rows saved"; }); return; }
     if (kind === "summary") {
       var lines = ["Section,Hazard,Event,Locations,TIV,BuildingTIV,ContentsTIV,BITIV,ShareOfPortfolio"];
       ["cur", "hist"].forEach(function (w) { var R = REP[w]; if (!R || !R.rows) return; var gk = {}; R.groups.forEach(function (g) { gk[g.key] = g; });
         R.rows.filter(function (r) { return r.n > 0; }).sort(function (a, b) { return b.tiv - a.tiv; }).forEach(function (r) { var g = gk[r.key]; lines.push([(w === "cur" ? "Current: " : "Historical: ") + g.section, g.hazard, g.event || "", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); }); });
+      if (X.fc) X.fc.rows.filter(function (r) { return r.n > 0; }).forEach(function (r) { lines.push(["Forecast: " + r.model.toUpperCase() + " run " + X.fc.meta[r.model].run, r.label, "next 7 days", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
+      if (X.hot) X.hot.list.forEach(function (h, k) { lines.push(["Hotspot: " + X.hot.km + " km radius", "#" + (k + 1) + " at " + h.lat.toFixed(4) + ", " + h.lon.toFixed(4), h.top[0] ? h.top[0].city || "" : "", h.n, Math.round(h.tiv), Math.round(h.bldg), Math.round(h.cont), Math.round(h.bi), (h.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
+      X.scenarios.forEach(function (c) { var m = c.moved; lines.push(["Scenario", c.name, "", m.n, Math.round(m.tiv), Math.round(m.bldg || 0), Math.round(m.cont || 0), Math.round(m.bi || 0), (m.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
+      if (X.summary.quality && X.summary.quality.n) X.summary.quality.flags.forEach(function (f) { lines.push(["Data quality", f.label, "", f.n, Math.round(f.tiv), "", "", "", (f.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       var S0 = X.summary; lines.splice(1, 0, ["Portfolio: " + S0.file + " (generated " + new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC)", "All locations", "", S0.n, Math.round(S0.tiv), Math.round(S0.bldg), Math.round(S0.cont), Math.round(S0.bi), "1"].map(q).join(","));
       save(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), slug() + "-summary.csv"); return;
     }
