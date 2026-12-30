@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model tropical cyclone forecast tracks for the North America basins (Atlantic, East and Central Pacific).
+"""Model tropical cyclone forecast tracks for every basin (Atlantic, Pacific, Indian Ocean, Southern Hemisphere).
 
   python scripts/tc/tracks.py --out local:/tmp/tc
   python scripts/tc/tracks.py --out r2           # writes models/tc/latest.json, served at /data/models/tc/
@@ -30,7 +30,7 @@ from gfs import LocalStore, R2Store, http  # noqa: E402
 ECMWF_S3 = "https://ecmwf-static-datasets.s3.amazonaws.com"
 NHC_CURRENT = "https://www.nhc.noaa.gov/CurrentStorms.json"
 NHC_AIDS = "https://ftp.nhc.noaa.gov/atcf/aid_public"
-REGION = {"lon_min": -180.0, "lon_max": -10.0, "lat_min": 0.0, "lat_max": 65.0}
+REGION = {"lon_min": -180.0, "lon_max": 180.0, "lat_min": -60.0, "lat_max": 65.0}   # all basins (was North America only before v0.5)
 GFS_TECHS = ("GFSO", "AVNO")
 MS_TO_KT = 1.943844
 
@@ -218,12 +218,26 @@ def nhc_storms(raw):
 
 
 # ---------------- GeoJSON ----------------
+def unwrap(coords):
+    """Keep a track continuous across the 180th meridian (West Pacific storms), so it is not drawn across the map."""
+    out = [list(coords[0])] if coords else []
+    for lo, la in coords[1:]:
+        prev = out[-1][0]
+        while lo - prev > 180:
+            lo -= 360
+        while lo - prev < -180:
+            lo += 360
+        out.append([round(lo, 2), la])
+    return [tuple(c) for c in out]
+
+
 def to_geojson(tracks, sources):
     feats, storms = [], {}
     for t in tracks:
         coords = [(round(lo, 2), round(la, 2)) for _, lo, la, _, _ in t["pts"]]
         if not in_region(coords):
             continue
+        coords = unwrap(coords)
         init = t["init"].strftime("%Y-%m-%dT%H:%MZ")
         winds = [w for *_, w in t["pts"] if w is not None]
         props = {"model": t["model"], "kind": t["kind"], "storm": t["storm"], "name": t["name"], "genesis": t["genesis"],
@@ -282,7 +296,7 @@ def main():
     st = gj["properties"]["storms"]
     store = R2Store() if a.out == "r2" else LocalStore(a.out.split(":", 1)[1])
     store.put("models/tc/latest.json", json.dumps(gj, separators=(",", ":")).encode(), "application/json", "no-cache")
-    print(f"done: {len(st)} systems in the North America basins: " +
+    print(f"done: {len(st)} systems worldwide: " +
           (", ".join(f"{s['model']} {s['storm']}{' ' + s['name'] if s['name'] else ''} ({s['members']} tracks)" for s in st) or "none right now"))
 
 

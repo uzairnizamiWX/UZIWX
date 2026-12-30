@@ -56,7 +56,7 @@
 <div class="pop" id="pop-obs" hidden><div class="phead"><h2>Radar &amp; satellite</h2><p>Live observations. Most layers follow the timeline back 3 hours.</p></div><div class="plist" data-group="obs"></div></div>
 <div class="pop" id="pop-model" hidden><div class="phead"><h2>Models</h2><p>Our own processing of NOAA GFS and ECMWF open data: 00z and 12z runs, 7 days ahead. Turning one on extends the timeline to 7 days. Hover the map for values.</p></div><div class="plist" data-group="model"></div></div>
 <div class="pop" id="pop-hazard" hidden><div class="phead"><h2>Hazards</h2><p>Warnings, outlooks and events. Click a shape on the map for details.</p></div><div class="plist" data-group="hazard"></div></div>
-<div class="pop" id="pop-hist" hidden><div class="phead"><h2>History</h2><p>What has happened before: storm reports since 1950, NWS-surveyed tornado paths, hurricane tracks since 1851 with ENSO phase, wildfire perimeters and precipitation normals. Layers overlay each other. For radar on a past date, use the clock button on the timeline.</p></div><div class="plist" data-group="hist"></div><button type="button" class="wide" data-sheet="climate">El Niño, La Niña and hurricanes: open Climate</button></div>
+<div class="pop" id="pop-hist" hidden><div class="phead"><h2>History</h2><p>What has happened before: storm reports since 1950, NWS-surveyed tornado paths, hurricane tracks since 1851 with ENSO phase, wildfire perimeters, precipitation normals and worldwide disasters by year. Layers overlay each other. For radar on a past date, use the clock button on the timeline.</p></div><div class="plist" data-group="hist"></div><button type="button" class="wide" data-sheet="climate">El Niño, La Niña and hurricanes: open Climate</button></div>
 <div class="pop" id="pop-exposure" hidden><div class="phead"><h2>Exposure overlay <span class="tag">soon</span></h2><p>Drop in a location file and see live, forecast and historical hazards against your TIV. The file is read in your browser and never uploaded.</p></div><button type="button" class="wide" data-sheet="exposure">What the exposure overlay will do</button></div>
 <div class="pop pop-right" id="pop-alerts" hidden>
   <div class="phead"><h2>Active alerts</h2></div>
@@ -92,6 +92,7 @@
   <div class="searchbar" id="searchBar" role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g></svg>
     <input id="placeQ" type="search" autocomplete="off" spellcheck="false" placeholder="Search a place or lat, lon" aria-label="Search a place" aria-controls="searchDrop">
+    <button type="button" id="regionBtn" class="presetbtn alt" title="Jump to a region">Regions</button>
     <button type="button" id="presetBtn" class="presetbtn" title="Saved places and quick views">Views</button>
   </div>
   <div class="searchdrop" id="searchDrop" hidden></div>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-29)
+Worldwide.
+- Regions button in the search bar: one click to US regions, Canada, Mexico and the Caribbean, Europe (and five sub-regions), Japan, East Asia, Southeast Asia, India, Australia, New Zealand, the tropical basins or the whole world.
+- Europe warnings (MeteoAlarm): every member country coloured by its highest awareness level, clickable for the list of warnings, refreshed every 30 minutes by the new global-warnings workflow.
+- Japan warnings (JMA): advisories, warnings and emergency warnings by municipality for heavy rain, flood, wind, snow, waves, storm surge and tsunami, with English names. Relayed by the Worker at /api/jma.
+- Global disasters (GDACS): live layer for the last 14 days and a History layer for any year since 2008, clickable with alert level and event report. Relayed at /api/gdacs.
+- Worldwide radar (RainViewer, past 2 hours), Himawari infrared (NASA GIBS) and Meteosat Third Generation infrared (EUMETSAT) satellite layers.
+- Model cyclone tracks now cover every basin, kept continuous across the 180th meridian.
+- New views: Europe today, Japan and West Pacific, World disasters now. Guide updated.
+
 ## 0.4.6 (2026-12-29)
 - The search list now fits between the search bar and the timeline (or the header on phones), sits above everything else, and the timeline fades back while it is open.
 - Map labels restyled: cities in title case sized by importance with a soft dark halo, states and provinces as spaced lavender small capitals, bolder country names, quieter water names, and softer dashed state borders (dark, light and Blue Marble bases).

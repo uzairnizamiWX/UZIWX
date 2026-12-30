@@ -19,6 +19,9 @@
   function stamp(t) { var d = new Date(t); return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + pad(d.getUTCHours()) + pad(d.getUTCMinutes()); }
   function floorTo(t, min) { var ms = min * 60000; return Math.floor(t / ms) * ms; }
   function iem(name) { return IEM + name + "/{z}/{x}/{y}.png"; }
+  function isoMin(t) { return new Date(t).toISOString().slice(0, 16) + ":00Z"; }
+  // Geostationary imagery is published 20 to 40 minutes after the scan: use the newest image that exists.
+  function geoTime(t, c, latencyMin, step) { return Math.min(floorTo(t, step), floorTo(c.now - latencyMin * 60000, step)); }
   function iemC(name) { return IEM_C + name + "/{z}/{x}/{y}.png"; }
   function wms(base, layer, extra, style) {
     return base + "?service=WMS&version=1.3.0&request=GetMap&layers=" + encodeURIComponent(layer) +
@@ -67,6 +70,33 @@
       time: { kind: "wms" }, wmsLayer: "GOES-East_1km_NaturalColor",
       url: function (t, c) { return wms(GEOMET, "GOES-East_1km_NaturalColor", c.wmsTime ? "&time=" + c.wmsTime : ""); },
       note: "Daytime only: blank at night. Use night IR after dark."
+    },
+    {
+      id: "rv_radar", group: "obs", name: "Radar: worldwide (RainViewer)", src: "rainviewer", on: false, opacity: 0.8, maxzoom: 7,
+      time: { kind: "past", step: 10, maxAgeH: 2 },
+      url: function (t, c) {
+        var R = window.WX_LAYERS.util.rv; if (!R || !R.frames.length) return null;
+        var best = null, bd = Infinity;
+        R.frames.forEach(function (f) { var d = Math.abs(f.time * 1000 - t); if (d < bd) { bd = d; best = f; } });
+        if (!best || bd > 11 * 60000) return null;
+        return R.host + best.path + "/256/{z}/{x}/{y}/4/1_1.png";
+      },
+      note: "Composite of over 1,000 national radars in about 150 countries, every 10 minutes for the past 2 hours. Coarser than NEXRAD (detail up to zoom 7). Weather data by RainViewer, personal and educational use."
+    },
+    {
+      id: "sat_hima_ir", group: "obs", name: "Satellite: Himawari IR (Asia-Pacific)", src: "gibs", on: false, opacity: 0.85, maxzoom: 6,
+      time: { kind: "past", step: 10, maxAgeH: 24 * 30 },
+      url: function (t, c) {
+        return "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/" + isoMin(geoTime(t, c, 40, 10)) +
+          "/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png";
+      },
+      note: "Japan's Himawari geostationary satellite, clean longwave infrared (10.4 µm) every 10 minutes: East Asia, Australia and the West Pacific. Via NASA GIBS, about 40 minutes behind real time."
+    },
+    {
+      id: "sat_mtg_ir", group: "obs", name: "Satellite: Meteosat (MTG) IR (Europe, Africa)", src: "eumetview", on: false, opacity: 0.85,
+      time: { kind: "past", step: 10, maxAgeH: 24 * 14 },
+      url: function (t, c) { return wms("https://view.eumetsat.int/geoserver/wms", "mtg_fd:ir105_hrfi", "&time=" + isoMin(geoTime(t, c, 30, 10))); },
+      note: "EUMETSAT's Meteosat Third Generation full disc, infrared 10.5 µm every 10 minutes: Europe, Africa and the Atlantic."
     },
     {
       id: "goes_e_ir", group: "obs", name: "Satellite: GOES-East night IR", src: "geomet", on: false, opacity: 0.85,
@@ -254,6 +284,12 @@
     },
     { id: "nws_alerts", group: "hazard", name: "US warning polygons (clickable)", src: "nws_alerts", on: true, opacity: 0.35, vector: true },
     { id: "eccc_alerts", group: "hazard", name: "Canada alerts (clickable)", src: "eccc_alerts", on: true, opacity: 0.3, vector: true },
+    { id: "warn_eu", group: "hazard", name: "Europe warnings by country (MeteoAlarm, clickable)", src: "meteoalarm", on: false, opacity: 0.4, vector: true,
+      note: "Official warnings from about 38 national weather services, coloured by each country's highest level today: yellow be aware, orange be prepared, red take action. Click a country for its warnings." },
+    { id: "warn_jp", group: "hazard", name: "Japan warnings and advisories (JMA, clickable)", src: "jma", on: false, opacity: 0.45, vector: true,
+      note: "Japan Meteorological Agency warnings by municipality: yellow advisory, red warning, purple emergency warning. Heavy rain, flood, wind, snow, waves, storm surge and tsunami." },
+    { id: "gdacs", group: "hazard", name: "Global disasters, last 14 days (GDACS, clickable)", src: "gdacs", on: false, opacity: 0.9, vector: true,
+      note: "Earthquakes, tropical cyclones, floods, volcanoes, droughts and wildfires worldwide with the UN/EU alert level (green, orange, red) for likely humanitarian impact." },
     { id: "spc", group: "hazard", name: "SPC day 1 convective outlook", src: "spc_day1", on: false, opacity: 0.4, vector: true, legend: "spc" },
     {
       id: "cpc_sea_t", group: "hazard", name: "CPC seasonal outlook: temperature (next 3 months)", src: "nws_mapservices", on: false, opacity: 0.6,
@@ -276,6 +312,8 @@
       note: "Best tracks coloured by peak strength. Filter by years, ENSO phase (from CPC RONI, Aug to Oct, 1950 on), strength, basin and US landfall." },
     { id: "hist_dat", group: "hist", name: "Surveyed tornado paths (NWS)", src: "nws_dat", on: false, opacity: 0.75, vector: true,
       note: "Tornado paths as surveyed on the ground by the NWS (Damage Assessment Toolkit), with damage swaths shaded by EF rating. Surveys are preliminary; most cover about 2015 onward." },
+    { id: "hist_gdacs", group: "hist", name: "Global disasters by year (GDACS)", src: "gdacs", on: false, opacity: 0.9, vector: true,
+      note: "Every GDACS-alerted earthquake, cyclone, flood, volcano, drought and wildfire for a chosen year, worldwide, since 2008." },
     { id: "hist_fire", group: "hist", name: "Wildfire perimeters (US)", src: "wfigs", on: false, opacity: 0.6, vector: true,
       note: "Interagency perimeters: current fires, or any past year (fires over 1,000 acres)." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
@@ -302,6 +340,6 @@
     // Used only if a base style fails to load: imagery with no labels, from a different provider.
     fallbackBase: { raster: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
       maxzoom: 8, attribution: "Imagery: NASA GIBS Blue Marble" },
-    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null }
+    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null }
   };
 })();

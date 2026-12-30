@@ -110,12 +110,59 @@ async function dat(request, url, ctx) {
   return res;
 }
 
+// /api/jma?kind=rain|wind|snow|waves|tsunami relays the Japan Meteorological Agency's current
+// warnings and advisories (polygons; tsunami as coast lines) from Japan's disaster information
+// service (trigger-info.bosai.go.jp) as GeoJSON. Edge-cached 5 minutes.
+const JMA = "https://trigger-info.bosai.go.jp/webgis/rest/services/Trigger_Info/";
+const JMA_KINDS = { rain: "JMA_WTH_Rain_Flood_WARN", wind: "JMA_WTH_Wind_WARN", snow: "JMA_WTH_Snow_WARN", waves: "JMA_WTH_Waves_Tide_WARN", tsunami: "JMA_TNM_WARN" };
+// /api/gdacs?from=YYYY-MM-DD&to=YYYY-MM-DD&page=N relays the Global Disaster Alert and Coordination
+// System event list (earthquakes, cyclones, floods, volcanoes, droughts, wildfires) as GeoJSON.
+// Edge-cached 15 minutes for recent ranges, 7 days for ranges that ended over 30 days ago.
+const GDACS = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH";
+
+async function relay(request, ctx, key, upstream, ttl, check) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let up;
+  try { up = await fetch(upstream, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)", accept: "application/json" } }); }
+  catch (e) { return json({ error: "upstream unreachable" }, 502); }
+  const body = await up.text();
+  const ok = up.ok && check(body);
+  const res = new Response(ok ? body : JSON.stringify({ error: "upstream query failed", status: up.status }), { status: ok ? 200 : 502, headers: {
+    "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": ok ? "public, max-age=" + ttl : "no-store" } });
+  if (ok) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+function jma(request, url, ctx) {
+  const kind = url.searchParams.get("kind");
+  if (!JMA_KINDS[kind]) return json({ error: "bad kind" }, 400);
+  const q = new URLSearchParams({ where: "1=1", outFields: "*", returnGeometry: "true", outSR: "4326", geometryPrecision: "4",
+    maxAllowableOffset: "0.002", resultRecordCount: "2000", f: "geojson" });
+  return relay(request, ctx, new Request(url.origin + "/api/jma?kind=" + kind), JMA + JMA_KINDS[kind] + "/MapServer/0/query?" + q, 300,
+    (b) => /"features"/.test(b) && !/^\s*\{\s*"error"/.test(b));
+}
+function gdacs(request, url, ctx) {
+  const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "", page = Number(url.searchParams.get("page") || 1);
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(from) || !day.test(to) || !(page >= 1 && page <= 20 && page % 1 === 0)) return json({ error: "bad query" }, 400);
+  const span = (Date.parse(to) - Date.parse(from)) / 864e5;
+  if (!(span > 0 && span <= 370)) return json({ error: "range must be 1 to 370 days" }, 400);
+  const q = new URLSearchParams({ eventlist: "EQ;TC;FL;VO;DR;WF", fromdate: from, todate: to, alertlevel: "green;orange;red", pageSize: "100", pageNumber: String(page) });
+  const old = Date.now() - Date.parse(to) > 30 * 864e5;
+  return relay(request, ctx, new Request(url.origin + `/api/gdacs?from=${from}&to=${to}&page=${page}`), GDACS + "?" + q, old ? 604800 : 900,
+    (b) => /"features"/.test(b));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/acis/")) return acis(request, url, ctx);
     if (url.pathname === "/api/era5") return era5(request, url, env);
     if (url.pathname === "/api/dat") return dat(request, url, ctx);
+    if (url.pathname === "/api/jma") return jma(request, url, ctx);
+    if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });

@@ -53,6 +53,16 @@ const d2 = await go("/api/dat?layer=roads&from=2021-12-10&to=2021-12-12", { ASSE
 const d3 = await go("/api/dat?layer=polys&from=2020-01-01&to=2022-01-01", { ASSETS });
 const d4 = await go("/api/dat?layer=polys&from=2021-12-10'--&to=2021-12-12", { ASSETS });
 if (d2.status !== 400 || d3.status !== 400 || d4.status !== 400) { console.error("DAT bad input accepted", d2.status, d3.status, d4.status); bad++; }
+// JMA and GDACS relays
+let relayUrl = "";
+globalThis.fetch = async (u) => { relayUrl = String(u); return new Response('{"type":"FeatureCollection","features":[]}', { status: 200 }); };
+const j1 = await go("/api/jma?kind=rain", { ASSETS });
+if (j1.status !== 200 || !relayUrl.includes("JMA_WTH_Rain_Flood_WARN/MapServer/0/query") || !relayUrl.includes("f=geojson")) { console.error("JMA relay wrong", j1.status, relayUrl); bad++; }
+const j2 = await go("/api/jma?kind=lava", { ASSETS });
+const g1 = await go("/api/gdacs?from=2026-12-01&to=2026-12-29&page=1", { ASSETS });
+if (g1.status !== 200 || !relayUrl.startsWith("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?") || !relayUrl.includes("pageSize=100")) { console.error("GDACS relay wrong", g1.status, relayUrl); bad++; }
+const g2 = await go("/api/gdacs?from=2020-01-01&to=2026-12-29", { ASSETS });
+if (j2.status !== 400 || g2.status !== 400) { console.error("relay bad input accepted", j2.status, g2.status); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
 if (bad) process.exit(1);
