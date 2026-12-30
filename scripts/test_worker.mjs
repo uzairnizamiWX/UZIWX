@@ -63,6 +63,28 @@ const g1 = await go("/api/gdacs?from=2026-12-01&to=2026-12-29&page=1", { ASSETS 
 if (g1.status !== 200 || !relayUrl.startsWith("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?") || !relayUrl.includes("pageSize=100")) { console.error("GDACS relay wrong", g1.status, relayUrl); bad++; }
 const g2 = await go("/api/gdacs?from=2020-01-01&to=2026-12-29", { ASSETS });
 if (j2.status !== 400 || g2.status !== 400) { console.error("relay bad input accepted", j2.status, g2.status); bad++; }
+// Lab: locked without an Access token (also for encoded paths), served with one, full signature check with vars set.
+const PAGE = '<!DOCTYPE html><html><head><title>t</title></head><body><script src="js/app.js"></script></body></html>';
+const LASSETS = { fetch: async (r) => new Response(new URL(r.url || r).pathname === "/index.html" ? PAGE : "labfile", { status: 200, headers: { "content-type": "text/plain" } }) };
+const lab = (path, hdr, env) => worker.fetch(new Request("https://x.dev" + path, { headers: hdr || {} }), { ASSETS: LASSETS, ...(env || {}) }, ctx);
+const l1 = await lab("/lab/"), l2 = await lab("/%6Cab/exposure.js"), l3 = await lab("/LAB/exposure.js"), l4 = await lab("/lab//exposure.js");
+if ([l1, l2, l3, l4].some((r) => r.status !== 403)) { console.error("lab not locked", l1.status, l2.status, l3.status, l4.status); bad++; }
+const l5 = await lab("/lab/", { "cf-access-jwt-assertion": "a.b.c" }), t5 = await l5.text();
+if (l5.status !== 200 || !t5.includes('<base href="/">') || !t5.includes('src="/lab/exposure.js"') || !t5.includes('class="lab"') || !/no-store/.test(l5.headers.get("cache-control"))) { console.error("lab page wrong", l5.status, t5); bad++; }
+const l6 = await lab("/lab", { "cf-access-jwt-assertion": "a.b.c" });
+if (l6.status !== 301) { console.error("lab redirect wrong", l6.status); bad++; }
+const kp = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const pub = { ...(await crypto.subtle.exportKey("jwk", kp.publicKey)), kid: "k1" };
+const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+async function jwt(body) { const h = enc({ alg: "RS256", kid: "k1" }), p = enc(body); const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(h + "." + p)); return h + "." + p + "." + Buffer.from(sig).toString("base64url"); }
+let certUrl = ""; globalThis.fetch = async (u) => { certUrl = String(u); return new Response(JSON.stringify({ keys: [pub] }), { status: 200 }); };
+const V = { ACCESS_TEAM: "uzi", ACCESS_AUD: "aud123" }, exp = Math.floor(Date.now() / 1000) + 600;
+const good = await lab("/lab/exposure.js", { "cf-access-jwt-assertion": await jwt({ aud: ["aud123"], exp, iss: "https://uzi.cloudflareaccess.com", email: "a@b.c" }) }, V);
+const wrongAud = await lab("/lab/exposure.js", { "cf-access-jwt-assertion": await jwt({ aud: ["other"], exp, iss: "https://uzi.cloudflareaccess.com" }) }, V);
+const expired = await lab("/lab/exposure.js", { "cf-access-jwt-assertion": await jwt({ aud: ["aud123"], exp: 1000, iss: "https://uzi.cloudflareaccess.com" }) }, V);
+const forged = await lab("/lab/exposure.js", { "cf-access-jwt-assertion": (await jwt({ aud: ["aud123"], exp })).slice(0, -6) + "AAAAAA" }, V);
+if (good.status !== 200 || (await good.text()) !== "labfile" || certUrl !== "https://uzi.cloudflareaccess.com/cdn-cgi/access/certs" || [wrongAud, expired, forged].some((r) => r.status !== 403)) {
+  console.error("lab token check wrong", good.status, certUrl, wrongAud.status, expired.status, forged.status); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
 if (bad) process.exit(1);
