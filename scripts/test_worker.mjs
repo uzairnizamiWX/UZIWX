@@ -63,6 +63,15 @@ const g1 = await go("/api/gdacs?from=2026-12-01&to=2026-12-29&page=1", { ASSETS 
 if (g1.status !== 200 || !relayUrl.startsWith("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?") || !relayUrl.includes("pageSize=100")) { console.error("GDACS relay wrong", g1.status, relayUrl); bad++; }
 const g2 = await go("/api/gdacs?from=2020-01-01&to=2026-12-29", { ASSETS });
 if (j2.status !== 400 || g2.status !== 400) { console.error("relay bad input accepted", j2.status, g2.status); bad++; }
+// CWFIS: falls back to the second server; WMS passes the year filter and rejects bad input
+let cw = [];
+globalThis.fetch = async (u) => { cw.push(String(u)); if (String(u).includes("cwfif")) return new Response("down", { status: 503 });
+  return String(u).includes("/wms?") ? new Response("PNG", { status: 200, headers: { "content-type": "image/png" } }) : new Response('{"type":"FeatureCollection","features":[]}', { status: 200 }); };
+const c1 = await go("/api/cwfis/wfs?layer=active", { ASSETS });
+const c2 = await go("/api/cwfis/wms?year=2023&bbox=-13149614.85,6261721.36,-12523442.71,6887893.49", { ASSETS });
+const c3 = await go("/api/cwfis/wms?year=2023&bbox=1,2,3", { ASSETS });
+if (c1.status !== 200 || !cw.some((u) => u.startsWith("https://cwfis.cfs.nrcan.gc.ca/geoserver/wfs?")) ||
+    c2.status !== 200 || !cw.some((u) => u.includes("CQL_FILTER=YEAR%3D2023")) || c3.status !== 400) { console.error("CWFIS relay wrong", c1.status, c2.status, c3.status, cw); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
 if (bad) process.exit(1);

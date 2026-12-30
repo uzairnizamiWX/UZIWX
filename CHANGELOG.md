@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-29)
+- Fixed US wildfire history showing 0 fires: the year filter now uses the numeric year field, and years the interagency history does not hold yet (2025 until NIFC finalises it in spring) come from the WFIGS perimeter archive by discovery date. The year menu also offers this year so far, and loads up to 6,000 perimeters.
+- Wildfires in Canada (History): current active fires from the provinces and territories, sized by area and coloured by stage of control, with satellite perimeter estimates; past years show burned areas from the National Burned Area Composite (1972 on). Shares the year menu with the US layer. Data from Natural Resources Canada's CWFIS, relayed by the Worker at /api/cwfis/.
+
 ## 0.5.0 (2026-12-29)
 Worldwide.
 - Regions button in the search bar: one click to US regions, Canada, Mexico and the Caribbean, Europe (and five sub-regions), Japan, East Asia, Southeast Asia, India, Australia, New Zealand, the tropical basins or the whole world.

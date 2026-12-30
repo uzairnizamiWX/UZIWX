@@ -41,7 +41,7 @@
   if (order && order.length >= 10) {          // keep the visitor's own order; new layers join at the end
     CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
   } else {
-    order = ["gdacs", "nhc_storms", "nws_alerts", "eccc_alerts", "warn_jp", "warn_eu", "quakes", "tc", "hist_dat", "hist_spc", "hist_hur", "hist_fire", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
+    order = ["gdacs", "nhc_storms", "nws_alerts", "eccc_alerts", "warn_jp", "warn_eu", "quakes", "tc", "hist_dat", "hist_spc", "hist_hur", "hist_fire", "ca_fire", "spc", "nhc", "wwa", "lightning", "gfs_mslp", "nexrad", "ca_radar", "ca_radar_snow", "hrrr_refd",
       "mrms_p24", "gdps_ptype", "gdps_tt", "goes_ir13", "goes_wv09", "goes_e_ir", "goes_w_ir", "goes_e_nc", "goes_w_nc"];
     CAT.layers.forEach(function (l) { if (order.indexOf(l.id) < 0) order.push(l.id); });
   }
@@ -486,6 +486,12 @@
       { id: "fire_f", type: "fill", paint: function (o) { return { "fill-color": "#ff5a1f", "fill-opacity": o * 0.6 }; } },
       { id: "fire_l", type: "line", paint: function () { return { "line-color": "#ffb38a", "line-width": 1 }; } }
     ],
+    ca_fire: [
+      { id: "ca_fire_f", type: "fill", filter: ["==", ["get", "_k"], "perim"], paint: function (o) { return { "fill-color": "#ff7a1a", "fill-opacity": o * 0.45 }; } },
+      { id: "ca_fire_pts", type: "circle", filter: ["==", ["get", "_k"], "pt"], paint: function (o) {
+        return { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["max", ["get", "ha"], 0]], 0, 3, 30, 7, 300, 16], "circle-opacity": o + 0.2,
+          "circle-color": ["match", ["get", "st"], "OC", "#ff3b30", "BH", "#ff9f0a", "UC", "#ffd60a", "#8e8e93"], "circle-stroke-color": "#07060c", "circle-stroke-width": 1 }; } }
+    ],
     nhc_storms: [
       { id: "nhc_storms_c", type: "circle", paint: function (o) { return { "circle-radius": 9, "circle-color": ["match", ["get", "classification"], "HU", "#ff6060", "TS", "#00faf4", "STS", "#00faf4", "TD", "#5ebaff", "#cccccc"],
         "circle-opacity": o, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 }; } }
@@ -545,6 +551,7 @@
     if (!styleReady) return;
     if (def.wind) { applyWind(def); renderStatus(def.id); return; }
     if (def.gridded) { applyGridded(def); renderStatus(def.id); return; }
+    if (def.id === "ca_fire") syncNbac();
     if (def.vector) {
       var liveOnly = state.anchor && LIVE_VECTORS[def.id];
       VEC[def.id].forEach(function (v) {
@@ -552,7 +559,7 @@
         map.setLayoutProperty(v.id, "visibility", def._on && !liveOnly ? "visible" : "none");
         var p = opProp(v.type); if (p) map.setPaintProperty(v.id, p, def._op);
       });
-      if (/^hist_/.test(def.id)) { renderStatus(def.id); return; }   // history layers keep their own status
+      if (/^hist_|^ca_fire$|^warn_eu$|^warn_jp$|^gdacs$/.test(def.id) && !liveOnly && def._on) { renderStatus(def.id); return; }   // these layers keep their own status
       state.lstat[def.id] = !def._on ? null : liveOnly ? { cls: "na", txt: "live only, hidden in the past" } : { cls: "live", txt: "live" };
     } else if (!def._on) {
       hideRaster(def); state.lstat[def.id] = null;
@@ -920,33 +927,91 @@
   state.fire = (function () { try { return JSON.parse(localStorage.getItem("wx.fire")) || null; } catch (e) { return null; } })() || { year: "current" };
   function pickP(p, keys) { for (var i = 0; i < keys.length; i++) if (p[keys[i]] != null && p[keys[i]] !== "") return p[keys[i]]; return null; }
   function loadFire() {
-    var y = state.fire.year, q = "&outFields=*&returnGeometry=true&outSR=4326&f=geojson&maxAllowableOffset=0.005&resultRecordCount=4000";
+    // Past years come from the interagency history (finalised each spring); years it does not hold yet,
+    // and the current year, come from the WFIGS perimeter archive by discovery date. Up to 3 pages of 2,000.
+    loadCAFire();
+    if (!DEF.hist_fire._on) return Promise.resolve();
+    var y = state.fire.year, q = "&outFields=*&returnGeometry=true&outSR=4326&f=geojson&maxAllowableOffset=0.005&resultRecordCount=2000&orderByFields=OBJECTID";
+    var HIST = WF + "InterAgencyFirePerimeterHistory_All_Years_View/FeatureServer/0/query?where=", ARCH = WF + "WFIGS_Interagency_Perimeters/FeatureServer/0/query?where=";
+    var archWhere = "attr_FireDiscoveryDateTime >= DATE '" + y + "-01-01' AND attr_FireDiscoveryDateTime < DATE '" + (+y + 1) + "-01-01' AND poly_GISAcres >= 1000";
     var urls = y === "current" ? [WF + "WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?where=1%3D1" + q]
-      : [WF + "InterAgencyFirePerimeterHistory_All_Years_View/FeatureServer/0/query?where=" + encodeURIComponent("FIRE_YEAR=" + y + " AND GIS_ACRES>=1000") + q,
-         WF + "InterAgencyFirePerimeterHistory_All_Years_View/FeatureServer/0/query?where=" + encodeURIComponent("FIRE_YEAR='" + y + "' AND GIS_ACRES>=1000") + q];
+      : [HIST + encodeURIComponent("FIRE_YEAR_INT = " + y + " AND GIS_ACRES >= 1000") + q, HIST + encodeURIComponent("FIRE_YEAR = '" + y + "' AND GIS_ACRES >= 1000") + q];
+    if (y !== "current" && +y >= 2021) urls.push(ARCH + encodeURIComponent(archWhere) + q);
     state.lstat.hist_fire = { cls: "", txt: "loading" }; renderStatus("hist_fire");
-    function tryAt(i) {
-      return fetch(urls[i]).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) {
-        if (j.error || !j.features) { if (i + 1 < urls.length) return tryAt(i + 1); throw new Error("query refused"); }
-        return j;
+    function pages(u, off, acc) {
+      return fetch(u + "&resultOffset=" + off).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) {
+        if (j.error || !j.features) throw new Error("query refused");
+        acc = acc.concat(j.features);
+        return j.features.length >= 2000 && off < 4000 ? pages(u, off + 2000, acc) : acc;
       });
+    }
+    function tryAt(i) {
+      return pages(urls[i], 0, []).then(function (f) {
+        if (!f.length && i + 1 < urls.length) return tryAt(i + 1);      // e.g. a year the history service does not hold yet
+        return { features: f };
+      }, function (e) { if (i + 1 < urls.length) return tryAt(i + 1); throw e; });
     }
     return tryAt(0).then(function (j) {
       var feats = j.features.filter(function (f) { return f.geometry && /Polygon/.test(f.geometry.type); }).map(function (f) {
         var p = f.properties || {};
         return { type: "Feature", geometry: f.geometry, properties: {
-          name: String(pickP(p, ["poly_IncidentName", "attr_IncidentName", "INCIDENT", "IncidentName"]) || "Fire").replace(/\b\w/g, function (c) { return c.toUpperCase(); }),
-          acres: pickP(p, ["poly_GISAcres", "attr_IncidentSize", "GIS_ACRES"]), cont: pickP(p, ["attr_PercentContained"]),
-          disc: pickP(p, ["attr_FireDiscoveryDateTime", "DATE_CUR", "poly_DateCurrent"]), year: pickP(p, ["FIRE_YEAR"]) || "" } };
+          name: String(pickP(p, ["poly_IncidentName", "attr_IncidentName", "INCIDENT", "IncidentName"]) || "Fire").toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }),
+          acres: pickP(p, ["attr_FinalAcres", "poly_GISAcres", "attr_IncidentSize", "GIS_ACRES"]), cont: pickP(p, ["attr_PercentContained"]),
+          disc: pickP(p, ["attr_FireDiscoveryDateTime", "DATE_CUR", "poly_DateCurrent"]), year: pickP(p, ["FIRE_YEAR_INT", "FIRE_YEAR"]) || "" } };
       });
       setVectorData("hist_fire", { type: "FeatureCollection", features: feats });
       setHealth("wfigs", "ok", feats.length + " perimeters");
-      state.lstat.hist_fire = { cls: "", txt: (y === "current" ? "Current: " : y + ", over 1,000 acres: ") + feats.length + " fires" }; renderStatus("hist_fire");
+      state.lstat.hist_fire = { cls: feats.length ? "" : "na", txt: (y === "current" ? "Current: " : y + (+y === new Date().getFullYear() ? " so far" : "") + ", over 1,000 acres: ") + feats.length + " fires" }; renderStatus("hist_fire");
     }).catch(function () { state.lstat.hist_fire = { cls: "bad", txt: "perimeter service unavailable" }; renderStatus("hist_fire"); setHealth("wfigs", "bad", "unavailable"); });
   }
+  // Canada: current fires as points plus perimeter estimates, or a past year's burned areas as map tiles.
+  var caTok = 0;
+  function loadCAFire() {
+    var def = DEF.ca_fire; if (!def) return;
+    syncNbac();
+    if (!def._on) return;
+    var my = ++caTok, y = state.fire.year;
+    if (y !== "current") {
+      setVectorData("ca_fire", EMPTY);
+      state.lstat.ca_fire = +y >= 1972 && +y < new Date().getFullYear() ? { cls: "", txt: y + " burned areas (NBAC)" } : { cls: "na", txt: +y >= new Date().getFullYear() ? "this year's burned areas are published next spring; pick Current fires" : "burned area records start in 1972" };
+      renderStatus("ca_fire"); return;
+    }
+    state.lstat.ca_fire = { cls: "", txt: "loading" }; renderStatus("ca_fire");
+    var get = function (l) { return fetch("api/cwfis/wfs?layer=" + l).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); };
+    Promise.all([get("active"), get("perim").catch(function () { return { features: [] }; })]).then(function (r) {
+      if (my !== caTok) return;
+      var pts = [], polys = [];
+      (r[0].features || []).forEach(function (f) {
+        if (!f.geometry || f.geometry.type !== "Point") return;
+        var p = f.properties || {}, ha = +pickP(p, ["hectares", "HECTARES", "fire_size", "size_ha", "SIZE_HA", "area_ha"]) || 0;
+        var st = String(pickP(p, ["stage_of_control", "STAGE_OF_CONTROL", "stage", "status", "fire_status"]) || "").toUpperCase();
+        pts.push({ type: "Feature", geometry: f.geometry, properties: { _k: "pt", ha: ha, st: st, agency: String(pickP(p, ["agency", "AGENCY", "jurisdiction"]) || "").toUpperCase(),
+          name: String(pickP(p, ["firename", "FIRENAME", "fire_name", "name", "fireid"]) || ""), start: pickP(p, ["startdate", "STARTDATE", "start_date", "discovery_date"]) || "" } });
+      });
+      (r[1].features || []).forEach(function (f) { if (f.geometry && /Polygon/.test(f.geometry.type)) polys.push({ type: "Feature", geometry: f.geometry, properties: { _k: "perim" } }); });
+      setVectorData("ca_fire", { type: "FeatureCollection", features: polys.concat(pts) });
+      var oc = pts.filter(function (x) { return x.properties.st === "OC"; }).length;
+      setHealth("cwfis", "ok", pts.length + " fires");
+      state.lstat.ca_fire = { cls: pts.length ? "" : "na", txt: pts.length ? pts.length + " active fires" + (oc ? ", " + oc + " out of control" : "") : "no active fires reported" }; renderStatus("ca_fire");
+    }).catch(function () { if (my === caTok) { state.lstat.ca_fire = { cls: "bad", txt: "fire service unavailable" }; renderStatus("ca_fire"); setHealth("cwfis", "bad", "unavailable"); } });
+  }
+  // Past-year burned areas: a raster layer under the vector one, tiles relayed by the Worker.
+  function syncNbac() {
+    if (!styleReady) return;
+    var y = state.fire.year, want = DEF.ca_fire && DEF.ca_fire._on && y !== "current" && +y >= 1972 && +y < new Date().getFullYear() && !state.anchor;
+    var url = "api/cwfis/wms?year=" + y + "&bbox={bbox-epsg-3857}";
+    if (!want) { if (map.getLayer("ca_nbac")) map.setLayoutProperty("ca_nbac", "visibility", "none"); return; }
+    var abs = location.origin + "/" + url;
+    if (!map.getSource("ca_nbac_s")) {
+      map.addSource("ca_nbac_s", { type: "raster", tiles: [abs], tileSize: 256, attribution: SRC.cwfis.attribution });
+      map.addLayer({ id: "ca_nbac", type: "raster", source: "ca_nbac_s", paint: { "raster-opacity": DEF.ca_fire._op } }, map.getLayer("ca_fire_pts") ? "ca_fire_pts" : anchor);
+    } else map.getSource("ca_nbac_s").setTiles([abs]);
+    map.setLayoutProperty("ca_nbac", "visibility", "visible");
+    map.setPaintProperty("ca_nbac", "raster-opacity", DEF.ca_fire._op);
+  }
   function fireControls() {
-    var ys = ["current"]; for (var y = new Date().getFullYear() - 1; y >= 2000; y--) ys.push(y);
-    return '<div class="cmpctl"><label>Show <select id="fireYear">' + ys.map(function (y) { return '<option value="' + y + '"' + (String(y) === String(state.fire.year) ? " selected" : "") + ">" + (y === "current" ? "Current fires" : y) + "</option>"; }).join("") + "</select></label></div>";
+    var ys = ["current"]; for (var y = new Date().getFullYear(); y >= 2000; y--) ys.push(y);
+    return '<div class="cmpctl"><label>Show <select id="fireYear">' + ys.map(function (y) { return '<option value="' + y + '"' + (String(y) === String(state.fire.year) ? " selected" : "") + ">" + (y === "current" ? "Current fires" : y === new Date().getFullYear() ? y + " so far" : y) + "</option>"; }).join("") + "</select></label></div>";
   }
   document.addEventListener("change", function (e) {
     var id = e.target.id;
@@ -958,7 +1023,7 @@
       if (id === "hurPhase") h.phase = e.target.value; if (id === "hurCat") h.minCat = +e.target.value;
       if (id === "hurBasin") h.basin = e.target.value; if (id === "hurLand") h.landfall = e.target.checked;
       saveHist("hur"); loadHur();
-    } else if (id === "fireYear") { state.fire.year = e.target.value === "current" ? "current" : +e.target.value; saveHist("fire"); loadFire(); }
+    } else if (id === "fireYear") { state.fire.year = e.target.value === "current" ? "current" : +e.target.value; saveHist("fire"); loadFire(); renderPanel(); renderLegend(); }
   });
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("#spcTypes button");
@@ -1335,7 +1400,7 @@
           return '<div class="lrow' + (l._on ? " on" : "") + '" id="row-' + l.id + '"><label class="nm" for="chk-' + l.id + '">' + esc(shortName(l, fold)) + '</label>' +
             '<span class="sw"><input type="checkbox" id="chk-' + l.id + '"' + (l._on ? " checked" : "") + ' aria-label="' + esc(l.name) + '"><i></i></span>' +
             (l.note || state.lstat[l.id] ? '<div class="meta"><span class="st" id="st-' + l.id + '"></span>' + (l.note ? '<span>' + esc(l.note) + "</span>" : "") + "</div>" : '<span class="st" id="st-' + l.id + '" hidden></span>') +
-            (l.id === "cmp" ? cmpControls() : l.id === "rp" ? rpControls() : l.id === "imerg" ? imergControls() : l.id === "hist_spc" ? spcControls() : l.id === "hist_hur" ? hurControls() : l.id === "hist_fire" ? fireControls() : l.id === "hist_dat" ? datControls() : l.id === "hist_gdacs" ? gdhControls() : "") +
+            (l.id === "cmp" ? cmpControls() : l.id === "rp" ? rpControls() : l.id === "imerg" ? imergControls() : l.id === "hist_spc" ? spcControls() : l.id === "hist_hur" ? hurControls() : l.id === "hist_fire" ? fireControls() : l.id === "hist_dat" ? datControls() : l.id === "hist_gdacs" ? gdhControls() : l.id === "ca_fire" && !DEF.hist_fire._on ? fireControls() : "") +
             "</div>";
         }).join("") + (fold ? "</details>" : "");
       });
@@ -1384,7 +1449,7 @@
     if (def.id === "tc" && def._on) updateTcNow();
     if (def._on && def.id === "hist_spc") loadSPCHist();
     if (def._on && def.id === "hist_hur") loadHur();
-    if (def._on && def.id === "hist_fire") loadFire();
+    if (def.id === "hist_fire" || def.id === "ca_fire") loadFire();
     if (def._on && def.id === "hist_dat") loadDAT();
     if (def._on && def.id === "warn_eu") loadEU();
     if (def._on && def.id === "warn_jp") loadJMA();
@@ -1402,6 +1467,7 @@
     var id = e.target.getAttribute("data-op"); if (!id) return;
     var def = DEF[id]; def._op = +e.target.value; persistLayers();
     if (def.wind && windViz && state.windActive === def.id) windViz.opacity(def._op);
+    if (def.id === "ca_fire") syncNbac();
     if (def.vector) applyLayer(def);
     else if (def.gridded) { if (map.getLayer(id + "_img")) map.setPaintProperty(id + "_img", "raster-opacity", def._op); }
     else { var rs = state.rs[id]; if (rs) showOnly(def, rs.front); }
@@ -1729,6 +1795,7 @@
       "</div><div><i style='background:#3ccf8e;border-radius:50%'></i>Hail (size)</div><div><i style='background:#5aa9ff;border-radius:50%'></i>Wind (speed)</div><div class='muted'>White ring: significant (EF2+, 2 in+ hail, 65 kt+)</div>");
     if (state.windActive && DEF[state.windActive]._on) parts.push("<b style='margin-top:8px'>" + esc(DEF[state.windActive].legendTitle) + "</b><div class='lgsteps'>" +
       [["0", "rgba(210,196,255,0.55)"], ["8", "rgba(196,163,255,0.75)"], ["16", "rgba(180,92,255,0.9)"], ["28", "rgba(230,190,255,0.95)"], ["45+", "#fff"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
+    if (DEF.ca_fire._on && state.fire.year === "current") parts.push("<b style='margin-top:8px'>Canada fires, stage of control</b><div class='lgsteps'>" + [["Out of control", "#ff3b30"], ["Being held", "#ff9f0a"], ["Under control", "#ffd60a"], ["Other", "#8e8e93"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.warn_eu._on) parts.push("<b style='margin-top:8px'>Europe warnings (highest level)</b><div class='lgsteps'>" + [["None", "#3fb56a"], ["Aware", "#ffe04a"], ["Prepared", "#ff9a1f"], ["Act", "#e8212b"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.warn_jp._on) parts.push("<b style='margin-top:8px'>Japan (JMA)</b><div class='lgsteps'>" + [["Advisory", "#f2e700"], ["Warning", "#ff2a1a"], ["Emergency", "#b026ff"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.gdacs._on || DEF.hist_gdacs._on) parts.push("<b style='margin-top:8px'>GDACS alert level</b><div class='lgsteps'>" + [["Green", "#3ddc84"], ["Orange", "#ff9d2e"], ["Red", "#ff4d4d"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div><p class='muted' style='margin:2px 0 0;font-size:11px'>EQ earthquake · TC cyclone · FL flood · VO volcano · DR drought · WF wildfire</p>");
@@ -2130,7 +2197,7 @@
   }
 
   // ---------- clicks: popups on hazards, otherwise point report ----------
-  var CLICKABLE = ["gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost"];
+  var CLICKABLE = ["gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost"];
   map.on("click", function (e) {
     $("hint").hidden = true;
     var ids = CLICKABLE.filter(function (id) { return map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"; });
@@ -2228,6 +2295,12 @@
       if (st && st > Date.parse("1995-01-01")) h += "<p><button type='button' class='chip' data-radar-at='" + Math.round(st) + "'>Radar at this time</button></p>";
       h += "<p class='note'>Preliminary survey data; official figures are in NCEI Storm Data.</p>";
       links.push(link("https://apps.dat.noaa.gov/stormdamage/damageviewer/", "NWS Damage Viewer"));
+    } else if (f.layer.id === "ca_fire_pts") {
+      var STG = { OC: "Out of control", BH: "Being held", UC: "Under control", EX: "Out", MON: "Monitored", MOD: "Modified response" };
+      h = "<h3>" + esc(p.name ? "Fire " + p.name : "Wildfire") + (p.agency ? " <span class='tag'>" + esc(p.agency) + "</span>" : "") + "</h3>" +
+        "<p>" + (p.ha ? esc(Math.round(p.ha).toLocaleString()) + " ha (" + esc(Math.round(p.ha * 2.471).toLocaleString()) + " acres)" : "Size not reported") + (p.st ? " · " + esc(STG[p.st] || p.st) : "") + "</p>" +
+        (p.start ? "<p class='muted'>Started " + esc(isNaN(Date.parse(p.start)) ? p.start : new Date(p.start).toLocaleDateString(undefined, /^\d{4}-\d{2}-\d{2}$/.test(p.start) ? { timeZone: "UTC" } : {})) + "</p>" : "");
+      links.push(link("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "Canadian fire map, CWFIS"));
     } else if (f.layer.id === "fire_f") {
       h = "<h3>" + esc(p.name) + "</h3><p>" + (p.acres ? esc(Math.round(p.acres).toLocaleString()) + " acres" : "") + (p.cont != null ? ", " + esc(p.cont) + "% contained" : "") + "</p>" +
         (p.disc ? "<p class='muted'>" + (isNaN(+p.disc) ? esc(p.disc) : "Discovered " + esc(new Date(+p.disc).toLocaleDateString())) + "</p>" : p.year ? "<p class='muted'>" + esc(p.year) + "</p>" : "");

@@ -315,7 +315,9 @@
     { id: "hist_gdacs", group: "hist", name: "Global disasters by year (GDACS)", src: "gdacs", on: false, opacity: 0.9, vector: true,
       note: "Every GDACS-alerted earthquake, cyclone, flood, volcano, drought and wildfire for a chosen year, worldwide, since 2008." },
     { id: "hist_fire", group: "hist", name: "Wildfire perimeters (US)", src: "wfigs", on: false, opacity: 0.6, vector: true,
-      note: "Interagency perimeters: current fires, or any past year (fires over 1,000 acres)." },
+      note: "Interagency perimeters: current fires, this year so far, or any past year (fires over 1,000 acres). The same year menu drives the Canada layer." },
+    { id: "ca_fire", group: "hist", name: "Wildfires in Canada (CWFIS)", src: "cwfis", on: false, opacity: 0.65, vector: true,
+      note: "Current: active fires from the provinces and territories (sized by area, coloured by stage of control) with satellite perimeter estimates. Past years: burned areas from the National Burned Area Composite, 1972 on. Uses the same year menu as the US layer." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
   ];
 

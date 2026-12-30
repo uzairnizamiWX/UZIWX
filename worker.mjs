@@ -155,6 +155,54 @@ function gdacs(request, url, ctx) {
     (b) => /"features"/.test(b));
 }
 
+// Canada's wildfires from the Canadian Wildland Fire Information System (Natural Resources Canada).
+// /api/cwfis/wfs?layer=active|perim : current fires (points) and satellite perimeter estimates, GeoJSON,
+//   cached 30 minutes. /api/cwfis/wms?year=YYYY&bbox=...&width=256&height=256 : burned areas for a past
+//   year (National Burned Area Composite) as map tiles, cached 30 days. CWFIS is moving servers, so each
+//   request tries the new server first and the older one second.
+const CWFIS = ["https://geoserver.cwfif.nrcan.gc.ca/geoserver/", "https://cwfis.cfs.nrcan.gc.ca/geoserver/"];
+const CWFIS_WFS = { active: ["public:cwfif_national_activefires", "public:activefires_current"], perim: ["public:m3_polygons_current"] };
+async function cwfisWfs(request, url, ctx) {
+  const names = CWFIS_WFS[url.searchParams.get("layer")];
+  if (!names) return json({ error: "bad layer" }, 400);
+  const key = new Request(url.origin + "/api/cwfis/wfs?layer=" + url.searchParams.get("layer"));
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  for (const base of CWFIS) for (const n of names) {
+    const q = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: n, outputFormat: "application/json", srsName: "EPSG:4326", count: "5000" });
+    try {
+      const up = await fetch(base + "wfs?" + q, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } });
+      const body = await up.text();
+      if (up.ok && /"features"/.test(body)) {
+        const res = new Response(body, { headers: { "content-type": "application/json", "cache-control": "public, max-age=1800", "x-uziwx-source": base + " " + n } });
+        ctx.waitUntil(caches.default.put(key, res.clone()));
+        return res;
+      }
+    } catch (e) { /* try the next server */ }
+  }
+  return json({ error: "CWFIS unavailable" }, 502);
+}
+async function cwfisWms(request, url, ctx) {
+  const y = Number(url.searchParams.get("year")), bbox = url.searchParams.get("bbox") || "";
+  if (!(y >= 1972 && y <= 2100 && y % 1 === 0) || !/^-?[\d.]+(,-?[\d.]+){3}$/.test(bbox)) return new Response("bad query", { status: 400 });
+  const key = new Request(url.origin + `/api/cwfis/wms?year=${y}&bbox=${bbox}`);
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const q = new URLSearchParams({ service: "WMS", version: "1.1.1", request: "GetMap", layers: "public:nbac", styles: "", srs: "EPSG:3857", bbox,
+    width: "256", height: "256", format: "image/png", transparent: "true", CQL_FILTER: "YEAR=" + y });
+  for (const base of CWFIS) {
+    try {
+      const up = await fetch(base + "wms?" + q, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } });
+      if (up.ok && /^image\//.test(up.headers.get("content-type") || "")) {
+        const res = new Response(up.body, { headers: { "content-type": up.headers.get("content-type"), "cache-control": "public, max-age=2592000" } });
+        ctx.waitUntil(caches.default.put(key, res.clone()));
+        return res;
+      }
+    } catch (e) { /* try the next server */ }
+  }
+  return new Response("CWFIS unavailable", { status: 502, headers: { "cache-control": "no-store" } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -163,6 +211,8 @@ export default {
     if (url.pathname === "/api/dat") return dat(request, url, ctx);
     if (url.pathname === "/api/jma") return jma(request, url, ctx);
     if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
+    if (url.pathname === "/api/cwfis/wfs") return cwfisWfs(request, url, ctx);
+    if (url.pathname === "/api/cwfis/wms") return cwfisWms(request, url, ctx);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });

@@ -170,6 +170,20 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "cwfis",
+      "name": "Canadian Wildland Fire Information System",
+      "owner": "Natural Resources Canada, Canadian Forest Service",
+      "region": "Canada",
+      "kind": "proxy",
+      "url": "api/cwfis/wfs?layer=active",
+      "refresh_sec": 1800,
+      "license": "Open Government Licence - Canada (credit Natural Resources Canada, CWFIS)",
+      "attribution": "Canada fires: Natural Resources Canada, CWFIS",
+      "docs": "https://cwfis.cfs.nrcan.gc.ca/",
+      "note": "Active fires, perimeter estimates and burned areas by year, relayed and cached by worker.mjs at /api/cwfis/.",
+      "phase": 1
+    },
+    {
       "id": "nws_dat",
       "name": "NWS Damage Assessment Toolkit (tornado surveys)",
       "owner": "NOAA National Weather Service",
