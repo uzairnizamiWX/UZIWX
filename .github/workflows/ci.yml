@@ -64,6 +64,10 @@ jobs:
           bash scripts/models/tests/run_pipeline_test.sh
           bash scripts/models/tests/run_ecmwf_test.sh
           bash scripts/climo/test_atlas14.sh
+          bash scripts/models/tests/run_gefs_test.sh
+          bash scripts/models/tests/run_mesh_test.sh
+          bash scripts/global/test_smn.sh
+          bash scripts/climo/test_era5.sh
           bash scripts/climo/test_imerg.sh
           python3 scripts/tc/test_tracks.py
           bash scripts/hist/test_hist.sh

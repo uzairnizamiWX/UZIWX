@@ -1,5 +1,5 @@
-# Europe's official weather warnings (MeteoAlarm) summarised every 30 minutes into
-# models/global/meteoalarm.json in R2 (served at /data/models/global/meteoalarm.json).
+# Europe's official weather warnings (MeteoAlarm) and Mexico's (SMN) summarised every 30 minutes into
+# models/global/meteoalarm.json and models/global/smn.json in R2 (served at /data/models/global/meteoalarm.json).
 name: global-warnings
 on:
   schedule:
@@ -25,3 +25,8 @@ jobs:
         run: |
           if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
           python scripts/global/meteoalarm.py --out "$OUT"
+      - name: Mexico alerts (SMN)
+        if: always()
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          python scripts/global/smn.py --out "$OUT"

@@ -8,7 +8,7 @@ on:
     - cron: "25 20 * * *"   # 12z run
   workflow_dispatch:
     inputs:
-      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10" }
+      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice" }
       max_hour: { description: "Forecast length in hours (3-hourly to 144, then 6-hourly). 168 = 7 days", default: "168" }
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - run: pip install -q eccodes numpy pillow boto3
       - name: Process ECMWF
         run: |
-          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10' }}"
+          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice' }}"
           MAXH="${{ github.event.inputs.max_hour || '168' }}"
           if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
           echo "Output: $OUT"
