@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.5 (2026-12-29)
+Usability and models.
+- Place search at the top of the map (place names, postcodes or lat, lon; press / to jump there), with saved places (☆ in a point report) kept in the browser.
+- Views: eight ready-made layer sets with zoom (severe day, hurricane watch, winter storm, heavy rain and flooding, wind, heat and cold, tornado history, hurricanes and El Niño).
+- GFS vs ECMWF hourly chart in the point report: temperature, running rain total and gusts for 7 days (Open-Meteo).
+- New model fields for GFS and ECMWF: 2 m temperature (°F, break at freezing) and 850 mb temperature (°C), plus 10 m wind components.
+- Wind animation layers for GFS and ECMWF: moving streaks that follow the timeline, with direction and speed on hover. A still frame when the system asks for reduced motion.
+- Loop controls: speed (0.5x to 4x) and range (whole timeline, past only, next 24 h); the next model frames are fetched ahead.
+- Legend entries for surveyed tornado damage and wind; Guide updated.
+- Model workflows now process 10 fields; their time limits rose to 45 minutes.
+
 ## 0.4.4 (2026-12-28)
 - Surveyed tornado paths (History): NWS Damage Assessment Toolkit paths with EF damage swaths, clickable for rating, length, width, peak wind, casualties and survey notes. The period follows the timeline (archive date, or the last 30 days) or a chosen year and month; "Show SPC reports for the same period" overlays the reported tracks. SPC tornado popups gain "Surveyed paths that day". Relayed and cached by the Worker at /api/dat.
 - Guide: a new tab (and More > How to use UziWx) explaining layers, the timeline and archive, the point report, models, hazards, history, the Climate tab, sharing and feed health.

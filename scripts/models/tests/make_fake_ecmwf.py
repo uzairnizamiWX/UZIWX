@@ -21,7 +21,11 @@ for fh in hours:
             ({"param": "gh", "levtype": "pl", "levelist": "500"}, 5600 + 0 * LA),
             ({"param": "tcwv", "levtype": "sfc"}, 25.4 + 0 * LA),
             ({"param": "mucape", "levtype": "sfc"}, 1500 + 0 * LA),
-            ({"param": "tp", "levtype": "sfc"}, np.where(box, fh / 1000.0, 0.0))]
+            ({"param": "tp", "levtype": "sfc"}, np.where(box, fh / 1000.0, 0.0)),
+            ({"param": "2t", "levtype": "sfc"}, 280 + 0 * LA),
+            ({"param": "t", "levtype": "pl", "levelist": "850"}, 268.15 + 0 * LA),
+            ({"param": "10u", "levtype": "sfc"}, 10 + 0 * LA),
+            ({"param": "10v", "levtype": "sfc"}, -5 + 0 * LA)]
     if fh:
         recs.append(({"param": "10fg", "levtype": "sfc"}, 20 + 0 * LA))
     out = root / cyc[:8] / f"{cyc[8:]}z" / "ifs" / "0p25" / "oper"; out.mkdir(parents=True, exist_ok=True)

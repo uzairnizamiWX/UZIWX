@@ -20,15 +20,15 @@ lon = d["lon_min"] + c * (d["lon_max"] - d["lon_min"]) / (f["width"] - 1)
 y0, y1 = encode.merc_y(d["lat_max"]), encode.merc_y(d["lat_min"]); y = y0 + (y1 - y0) * r / (f["height"] - 1)
 lat = math.degrees(2 * math.atan(math.exp(y)) - math.pi / 2)
 assert abs(lat - 45) < 0.6 and abs(lon + 102) < 0.6, (lat, lon)
-assert set(m["fields"]) == {"mslp", "z500", "gust", "apcp", "pwat", "mucape"}, list(m["fields"])
+assert set(m["fields"]) == {"mslp", "z500", "gust", "apcp", "pwat", "mucape", "t2m", "t850", "u10", "v10"}, list(m["fields"])
 assert m["fields"]["gust"]["hours"] == [3, 6, 9, 12], m["fields"]["gust"]["hours"]       # no gust at hour 0
 a = m["fields"]["apcp"]; assert a["hours"] == [0, 3, 6, 9, 12]
 p12 = encode.decode_png(run + "/apcp/f012.png", a["offset"], a["scale"])
 assert abs(np.nanmax(p12) - 12 / 25.4) < 0.002, np.nanmax(p12)
-for fid, want, fh in [("z500", 560, 6), ("gust", 20 * 2.236936, 6), ("pwat", 1.0, 6), ("mucape", 1500, 6)]:
+for fid, want, fh in [("z500", 560, 6), ("gust", 20 * 2.236936, 6), ("pwat", 1.0, 6), ("mucape", 1500, 6), ("t2m", 44.33, 6), ("t850", -5.0, 6), ("u10", 22.37, 6), ("v10", -11.18, 6)]:
     q = m["fields"][fid]; v2 = encode.decode_png(run + f"/{fid}/f{fh:03d}.png", q["offset"], q["scale"])
-    assert abs(np.nanmedian(v2) - want) < 0.05 * want, (fid, np.nanmedian(v2))
+    assert abs(np.nanmedian(v2) - want) < 0.05 * abs(want), (fid, np.nanmedian(v2))
 assert json.load(open(root + "/latest.json"))["run"] == "2026010100"
 assert [r["run"] for r in json.load(open(root + "/runs.json"))["runs"]] == ["2026010100"]
-print(f"ECMWF pipeline test passed: low at {lat:.2f}N {lon:.2f}E, longitudes from -180 handled, precip 12 mm, all 6 fields")
+print(f"ECMWF pipeline test passed: low at {lat:.2f}N {lon:.2f}E, longitudes from -180 handled, precip 12 mm, all 10 fields")
 PY

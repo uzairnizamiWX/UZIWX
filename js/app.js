@@ -220,7 +220,7 @@
   }
 
   // ---------- time ----------
-  function anyGridOn() { return CAT.layers.some(function (l) { return ((l.gridded && !l.gridded.climo) || l.timeline) && l._on; }); }
+  function anyGridOn() { return CAT.layers.some(function (l) { return ((l.gridded && !l.gridded.climo) || l.timeline || l.wind) && l._on; }); }
   // Timeline: 3 h ago to 18 h ahead; extended to 7 days in 3-hourly steps when a model layer is on.
   // Archive mode: the timeline is centred on a past moment (state.anchor), 12 h either side every 10 min.
   state.anchor = null;
@@ -465,6 +465,7 @@
   }
   function setVectorData(id, fc) { state.data[id] = fc; var s = map.getSource(id); if (s) s.setData(fc); }
   function mapIds(def) {
+    if (def.wind) return [];
     if (def.gridded) return [def.id + "_img", def.id + "_iso", def.id + "_isolab", def.id + "_hl"];
     return def.vector ? VEC[def.id].map(function (v) { return v.id; }) : rids(def.id);
   }
@@ -478,6 +479,7 @@
   }
   function applyLayer(def) {
     if (!styleReady) return;
+    if (def.wind) { applyWind(def); renderStatus(def.id); return; }
     if (def.gridded) { applyGridded(def); renderStatus(def.id); return; }
     if (def.vector) {
       var liveOnly = state.anchor && LIVE_VECTORS[def.id];
@@ -1030,6 +1032,136 @@
     state.cmp.mode = b.getAttribute("data-m"); cmpChanged();
   });
 
+  // ---------- place search, saved places and quick views ----------
+  // Search uses Open-Meteo's free geocoder (place names and postcodes); "lat, lon" is also accepted.
+  // Saved places live in this browser only. Quick views switch the map to a ready-made set of layers.
+  state.places = (function () { try { return JSON.parse(localStorage.getItem("wx.places")) || []; } catch (e) { return []; } })();
+  function savePlaces() { try { localStorage.setItem("wx.places", JSON.stringify(state.places)); } catch (e) { /* private mode */ } }
+  function savedIdx(lat, lon) { for (var i = 0; i < state.places.length; i++) if (Math.abs(state.places[i].lat - lat) < 0.006 && Math.abs(state.places[i].lon - lon) < 0.006) return i; return -1; }
+  var PRESETS = [
+    { id: "severe", name: "Severe weather today", desc: "Radar, warnings, SPC outlook, lightning", layers: ["nexrad", "nws_alerts", "spc", "lightning"], view: [-96, 38, 4.2], live: true },
+    { id: "tropics", name: "Hurricane watch", desc: "Active storms, NHC outlook, model tracks, IR satellite", layers: ["nhc_storms", "nhc", "tc", "goes_e_ir"], view: [-70, 24, 3.6], live: true },
+    { id: "winter", name: "Winter storm", desc: "Precipitation type, 850 mb temperature, radar, alerts", layers: ["gdps_ptype", "gfs_t850", "nexrad", "nws_alerts"], view: [-86, 42, 4.2], live: true },
+    { id: "flood", name: "Heavy rain and flooding", desc: "Forecast rain vs return period, 24 h rain, alerts", layers: ["rp", "mrms_p24", "nws_alerts"], view: [-92, 35, 4.2], live: true },
+    { id: "wind", name: "Wind and gusts", desc: "ECMWF wind animation over forecast gusts", layers: ["ec_gust", "ec_wind"], view: [-97, 42, 3.4], live: true },
+    { id: "temp", name: "Heat and cold", desc: "GFS 2 m temperature and alerts", layers: ["gfs_t2m", "nws_alerts"], view: [-98, 41, 3.4], live: true },
+    { id: "torhist", name: "Tornado history", desc: "SPC tracks with NWS-surveyed paths", layers: ["hist_spc", "hist_dat"], view: [-91, 36, 4.6] },
+    { id: "hurhist", name: "Hurricanes and El Niño", desc: "Historic tracks, then the Climate tab", layers: ["hist_hur"], view: [-78, 28, 3.4], sheet: "climate" }];
+  function applyPreset(id) {
+    var pr = PRESETS.filter(function (x) { return x.id === id; })[0]; if (!pr) return;
+    if (pr.live && state.anchor) goLive();
+    CAT.layers.forEach(function (l) { if (l._on && pr.layers.indexOf(l.id) < 0) setLayerOn(l, false); });
+    pr.layers.forEach(function (lid) { if (DEF[lid] && !DEF[lid]._on) setLayerOn(DEF[lid], true); });
+    map.flyTo({ center: [pr.view[0], pr.view[1]], zoom: pr.view[2], duration: 1200 });
+    closeSearch();
+    if (pr.sheet) setTimeout(function () { openSheet(pr.sheet); }, 900);
+  }
+  var sq = $("placeQ"), sdrop = $("searchDrop"), sTimer = null, sResults = [], sSel = -1;
+  function closeSearch() { sdrop.hidden = true; sSel = -1; }
+  function renderDrop(results, note) {
+    sResults = results || []; sSel = -1;
+    var h = "";
+    if (sResults.length) h += "<div class='sgrp'>" + sResults.map(function (r, i) {
+      return "<button type='button' class='sres' data-res='" + i + "'><b>" + esc(r.name) + "</b><span>" + esc(r.sub || "") + "</span></button>"; }).join("") + "</div>";
+    else if (note) h += "<p class='muted spad'>" + esc(note) + "</p>";
+    if (!sq.value.trim()) {
+      h += "<p class='slabel'>Saved places</p>" + (state.places.length ? "<div class='sgrp'>" + state.places.map(function (p, i) {
+        return "<div class='srow'><button type='button' class='sres' data-saved='" + i + "'><b>★ " + esc(p.name) + "</b><span>" + esc(p.lat.toFixed(2) + ", " + p.lon.toFixed(2)) + "</span></button><button type='button' class='sdel' data-unsave='" + i + "' aria-label='Remove " + esc(p.name) + "'>✕</button></div>"; }).join("") + "</div>"
+        : "<p class='muted spad'>None yet. Open a point report and press ☆ to save a place.</p>");
+      h += "<p class='slabel'>Quick views</p><div class='presets'>" + PRESETS.map(function (p) {
+        return "<button type='button' class='preset' data-preset='" + p.id + "'><b>" + esc(p.name) + "</b><span>" + esc(p.desc) + "</span></button>"; }).join("") + "</div>";
+    }
+    sdrop.innerHTML = h; sdrop.hidden = false;
+  }
+  function goPlace(r) {
+    closeSearch(); sq.blur();
+    map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), r.zoom || 8.5), duration: 1000 });
+    openPoint(r.lat, r.lon, r.name);
+  }
+  function search(q) {
+    var ll = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(q);
+    if (ll && Math.abs(+ll[1]) <= 90 && Math.abs(+ll[2]) <= 180) { renderDrop([{ name: (+ll[1]).toFixed(3) + ", " + (+ll[2]).toFixed(3), sub: "Coordinates", lat: +ll[1], lon: +ll[2] }]); return; }
+    if (q.length < 2) { renderDrop([]); return; }
+    getJSON("openmeteo_geocode", SRC.openmeteo_geocode.url + "?name=" + encodeURIComponent(q) + "&count=10&language=en&format=json", 15000).then(function (j) {
+      if (sq.value.trim() !== q) return;
+      var NA = { US: 1, CA: 1, MX: 1, PR: 1, BS: 1, CU: 1, BM: 1, VI: 1 };
+      var res = (j.results || []).map(function (r) {
+        return { name: r.name + (r.admin1 && r.country_code === "US" ? ", " + r.admin1 : ""), sub: [r.admin2, r.admin1, r.country].filter(Boolean).join(", "), lat: r.latitude, lon: r.longitude, na: NA[r.country_code] ? 0 : 1, pop: r.population || 0,
+          zoom: /^PPL/.test(r.feature_code || "") ? 9 : 7 };
+      }).sort(function (a, b) { return a.na - b.na || b.pop - a.pop; }).slice(0, 8);
+      renderDrop(res, res.length ? "" : "No places found. Try a city, town or postcode, or type lat, lon.");
+    }).catch(function () { renderDrop([], "Place search is unavailable right now. You can still type lat, lon."); });
+  }
+  sq.addEventListener("focus", function () { if (!sq.value.trim()) renderDrop([]); else search(sq.value.trim()); });
+  sq.addEventListener("input", function () { clearTimeout(sTimer); var q = sq.value.trim(); if (!q) { renderDrop([]); return; } sTimer = setTimeout(function () { search(q); }, 280); });
+  sq.addEventListener("keydown", function (e) {
+    var items = sdrop.querySelectorAll(".sres,.preset");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!items.length) return;
+      sSel = (sSel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach(function (x, i) { x.classList.toggle("sel", i === sSel); }); items[sSel].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault(); var it = items[sSel >= 0 ? sSel : 0]; if (it) it.click();
+    } else if (e.key === "Escape") { closeSearch(); sq.blur(); }
+  });
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target : null; if (!t) return;
+    if (!t.closest("#searchBar") && !t.closest("#searchDrop")) { closeSearch(); }
+    var b = t.closest("[data-res],[data-saved],[data-unsave],[data-preset],#savePlace,#presetBtn");
+    if (!b) return;
+    if (b.id === "presetBtn") { sq.value = ""; renderDrop([]); var pg = sdrop.querySelector(".presets"); if (pg) pg.scrollIntoView({ block: "nearest" }); return; }
+    if (b.hasAttribute("data-res")) goPlace(sResults[+b.getAttribute("data-res")]);
+    else if (b.hasAttribute("data-saved")) goPlace(state.places[+b.getAttribute("data-saved")]);
+    else if (b.hasAttribute("data-unsave")) { state.places.splice(+b.getAttribute("data-unsave"), 1); savePlaces(); renderDrop([]); if (state.point) renderPoint(); }
+    else if (b.hasAttribute("data-preset")) applyPreset(b.getAttribute("data-preset"));
+    else if (b.id === "savePlace" && state.point) {
+      var P = state.point, i = savedIdx(P.lat, P.lon);
+      if (i >= 0) state.places.splice(i, 1); else { state.places.unshift({ name: P.title || (P.lat.toFixed(2) + ", " + P.lon.toFixed(2)), lat: P.lat, lon: P.lon }); state.places = state.places.slice(0, 20); }
+      savePlaces(); renderPoint();
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && !e.target.matches("input, textarea, select")) { e.preventDefault(); sq.focus(); }
+  });
+
+  // ---------- animated wind (js/wind.js) ----------
+  // One wind layer animates at a time; if both are on, the one switched on last wins.
+  var windViz = window.WXWind ? WXWind(map) : null, windTok = 0, windKey = "";
+  state.windActive = null;
+  function applyWind(def) {
+    if (!windViz) { state.lstat[def.id] = def._on ? { cls: "bad", txt: "wind code missing" } : null; return; }
+    if (!def._on) {
+      state.lstat[def.id] = null;
+      if (state.windActive === def.id) {
+        state.windActive = null; windKey = "";
+        var other = CAT.layers.filter(function (l) { return l.wind && l._on; })[0];
+        if (other) applyWind(other); else windViz.clear();
+      }
+      return;
+    }
+    if (state.windActive && state.windActive !== def.id && DEF[state.windActive]._on && !def._windClaim) {
+      state.lstat[def.id] = { cls: "na", txt: "paused while " + DEF[state.windActive].name + " is on" }; return;
+    }
+    def._windClaim = false; state.windActive = def.id;
+    var my = ++windTok, t = curT();
+    WXModels.manifest(def.wind.model).then(function (m) {
+      if (my !== windTok) return;
+      if (!m.fields.u10 || !m.fields.v10) { windViz.clear(); windKey = ""; state.lstat[def.id] = { cls: "na", txt: "not in the latest run yet" }; renderStatus(def.id); return; }
+      var fh = WXModels.hourFor(m, "u10", t);
+      if (fh === null) { windViz.clear(); windKey = ""; state.lstat[def.id] = { cls: "na", txt: "no data at this time" }; renderStatus(def.id); return; }
+      var key = m.run + "/" + fh;
+      if (key === windKey) { windViz.opacity(def._op); return; }
+      state.lstat[def.id] = { cls: "", txt: "loading +" + fh + " h" }; renderStatus(def.id);
+      return Promise.all([WXModels.frame(m, "u10", fh), WXModels.frame(m, "v10", fh)]).then(function (uv) {
+        if (my !== windTok || !def._on) return;
+        windKey = key;
+        windViz.set(uv[0].vals, uv[1].vals, uv[0].w, uv[0].h, WXModels.grid(m.domain, uv[0].w, uv[0].h), def._op);
+        state.lstat[def.id] = { cls: "", txt: m.run.slice(4, 6) + "/" + m.run.slice(6, 8) + " " + m.run.slice(8) + "z run, +" + fh + " h" }; renderStatus(def.id);
+      });
+    }).catch(function () { if (my === windTok) { windViz.clear(); windKey = ""; state.lstat[def.id] = { cls: "bad", txt: "data missing" }; renderStatus(def.id); } });
+  }
+  var COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+
   // Hover readout for model layers
   var hov = document.createElement("div"); hov.className = "hoverval"; hov.hidden = true; $("map").parentNode.appendChild(hov);
   map.on("mousemove", function (e) {
@@ -1043,6 +1175,10 @@
       var fm = gs.m.fields[def.gridded.field];
       bits.push(esc(def.hoverLabel || def.name) + ": <b>" + v.toFixed(fm.decimals != null ? fm.decimals : 1) + " " + esc(fm.units) + "</b>" + (def.gridded.climo ? " (" + Math.round(v * 25.4) + " mm)" : ""));
     });
+    if (windViz && state.windActive && DEF[state.windActive]._on) {
+      var ws = windViz.speedAt(e.lngLat.lng, e.lngLat.lat);
+      if (ws) bits.push(esc(DEF[state.windActive].hoverLabel) + ": <b>" + COMPASS[Math.round(ws.from / 22.5) % 16] + " " + Math.round(ws.mph) + " mph</b>");
+    }
     if (!bits.length) { hov.hidden = true; return; }
     hov.innerHTML = bits.join("<br>"); hov.hidden = false;
     hov.style.left = (e.point.x + 14) + "px"; hov.style.top = (e.point.y + 14) + "px";
@@ -1144,6 +1280,7 @@
     if (def._on && def.id === "hist_hur") loadHur();
     if (def._on && def.id === "hist_fire") loadFire();
     if (def._on && def.id === "hist_dat") loadDAT();
+    if (def.wind && def._on) { def._windClaim = true; windKey = ""; CAT.layers.forEach(function (l) { if (l.wind && l !== def && l._on) state.lstat[l.id] = { cls: "na", txt: "paused while " + def.name + " is on" }; }); }
     applyLayer(def); applyOrder(); renderPanel(); renderLegend(); renderTime();
   }
   document.addEventListener("change", function (e) {
@@ -1153,6 +1290,7 @@
   $("activeList").addEventListener("input", function (e) {
     var id = e.target.getAttribute("data-op"); if (!id) return;
     var def = DEF[id]; def._op = +e.target.value; persistLayers();
+    if (def.wind && windViz && state.windActive === def.id) windViz.opacity(def._op);
     if (def.vector) applyLayer(def);
     else if (def.gridded) { if (map.getLayer(id + "_img")) map.setPaintProperty(id + "_img", "raster-opacity", def._op); }
     else { var rs = state.rs[id]; if (rs) showOnly(def, rs.front); }
@@ -1206,10 +1344,14 @@
     guide: function () {
       function sec(t, items) { return "<h3>" + t + "</h3><ul class='guide'>" + items.map(function (i) { return "<li>" + i + "</li>"; }).join("") + "</ul>"; }
       return '<h1 id="sheetTitle">How to use UziWx</h1><p class="lede">One map, one timeline. Turn layers on from the menus, move through time at the bottom, and click anywhere for a point report.</p>' +
-        '<div class="cards two"><div class="card"><h4>1. Pick layers</h4><p>Open Radar &amp; satellite, Models, Hazards or History in the top bar and tick what you want. Layers stack, so you can overlay anything.</p></div>' +
+        '<div class="cards two"><div class="card"><h4>1. Pick layers or a view</h4><p>Tick layers in Radar &amp; satellite, Models, Hazards or History, or press <b>Views</b> in the search bar for a ready-made set (severe day, hurricane, winter storm, flood and more).</p></div>' +
         '<div class="card"><h4>2. Move in time</h4><p>Drag the timeline, press play, or use the arrow keys. The clock button jumps to any past date.</p></div>' +
         '<div class="card"><h4>3. Click the map</h4><p>A point report opens: forecast ranked against 30 years of climate, station records and extremes.</p></div>' +
         '<div class="card"><h4>4. Share the view</h4><p>The address bar always holds the current view. More &gt; Copy link to this view sends it to someone else.</p></div></div>' +
+        sec("Search, saved places and views", [
+          "Type a city, town or postcode in the search bar at the top (or press <b>/</b>). Coordinates such as <i>29.95, -90.07</i> work too. Picking a result flies there and opens its point report.",
+          "Press ☆ next to a point report's name to save the place. Saved places appear when you click the empty search box; they are kept in this browser only.",
+          "<b>Views</b> switches the map to a ready-made set of layers and zoom for a situation. It turns other layers off, so it is also a quick way to clear the map."]) +
         sec("Layers and the map panel", [
           "<b>On the map</b> (top left) lists every layer that is on, with an opacity slider, up and down arrows to change which sits on top, and ✕ to remove it. The legend sits below.",
           "Each layer shows a short status under its name: <i>live</i>, the time shown, <i>no data at this time</i>, or a problem.",
@@ -1217,6 +1359,7 @@
         sec("Timeline and archive", [
           "The bar at the bottom drives every timed layer together: radar, satellite, models and cyclone tracks. Ticks show hours and days; the marker shows now.",
           "<b>Now</b> returns to live. Turning on a model layer stretches the timeline out to 7 days.",
+          "The small <b>1×</b> button sets loop speed (half to 4 times) and what the loop covers: the whole timeline, the past only, or the next 24 hours. Upcoming model frames load ahead so loops stay smooth.",
           "The <b>clock button</b> opens the archive: choose a date and time back to 1995 (or a famous event) and the timeline becomes 12 hours either side. The bar turns gold while you are in the past. Live-only layers such as alerts hide there."]) +
         sec("Point report", [
           "Click anywhere without a shape under the cursor. You get the 7-day forecast, each day ranked against 1991 to 2020 (red unusually warm, blue unusually cold).",
@@ -1224,7 +1367,9 @@
           "<b>30-year extremes</b>: annual maximum gusts and 1-day rainfall with 10, 50 and 100-year levels.",
           "Close it with ✕ at its top right. On a phone the timeline hides while it is open."]) +
         sec("Models", [
-          "GFS and ECMWF fields (pressure, 500 hPa height, gusts, rain, precipitable water, CAPE) processed here from NOAA and ECMWF open data. Hover for values.",
+          "GFS and ECMWF fields (pressure, 500 hPa height, 2 m and 850 mb temperature, gusts, rain, precipitable water, CAPE) processed here from NOAA and ECMWF open data. Hover for values.",
+          "<b>Wind animation</b> shows the 10 m wind as moving streaks; brighter means stronger, and hover gives direction and speed. It follows the timeline. One model animates at a time.",
+          "The point report's <b>GFS vs ECMWF</b> chart compares both models hour by hour for temperature, rain and gusts. Where the lines split, the forecast is less certain.",
           "<b>Compare and trend</b> shows the difference between the two models, or between runs. <b>Rain vs return period</b> shows how rare forecast rain is against NOAA Atlas 14."]) +
         sec("Hazards and tropics", [
           "Click warnings, outlooks, quakes and storms for a plain-language explanation and a link to the issuing agency.",
@@ -1464,6 +1609,10 @@
     if (DEF.hist_spc && DEF.hist_spc._on) parts.push("<b style='margin-top:8px'>Storm reports</b><div class='lgsteps'>" +
       [["EF0", "#8fd3ff"], ["1", "#4ade80"], ["2", "#facc15"], ["3", "#fb923c"], ["4", "#ef4444"], ["5", "#e879f9"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") +
       "</div><div><i style='background:#3ccf8e;border-radius:50%'></i>Hail (size)</div><div><i style='background:#5aa9ff;border-radius:50%'></i>Wind (speed)</div><div class='muted'>White ring: significant (EF2+, 2 in+ hail, 65 kt+)</div>");
+    if (state.windActive && DEF[state.windActive]._on) parts.push("<b style='margin-top:8px'>" + esc(DEF[state.windActive].legendTitle) + "</b><div class='lgsteps'>" +
+      [["0", "rgba(210,196,255,0.55)"], ["8", "rgba(196,163,255,0.75)"], ["16", "rgba(180,92,255,0.9)"], ["28", "rgba(230,190,255,0.95)"], ["45+", "#fff"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
+    if (DEF.hist_dat && DEF.hist_dat._on) parts.push("<b style='margin-top:8px'>Surveyed tornado damage</b><div class='lgsteps'>" +
+      [["EF0", "#00ffc5"], ["1", "#55ff00"], ["2", "#ffff00"], ["3", "#e69800"], ["4", "#e60000"], ["5", "#a80084"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.hist_hur && DEF.hist_hur._on) parts.push("<b style='margin-top:8px'>Hurricane tracks (peak)</b><div class='lgsteps'>" + [["TD", "#5ebaff"], ["TS", "#00faf4"], ["1", "#ffffcc"], ["2", "#ffe775"], ["3", "#ffc140"], ["4", "#ff8f20"], ["5", "#ff6060"]]
       .map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") + "</div>");
     if (DEF.tc && DEF.tc._on) parts.push("<b style='margin-top:8px'>Cyclone tracks</b>" +
@@ -1532,11 +1681,54 @@
     if (rb) { goArchive(+rb.getAttribute("data-radar-at"), true); document.querySelectorAll(".maplibregl-popup").forEach(function (p) { p.remove(); }); }
   });
   function stop() { if (state.playing) { clearInterval(state.playing); state.playing = null; } $("playBtn").textContent = "▶"; $("playBtn").setAttribute("aria-label", "Play animation"); }
-  $("playBtn").addEventListener("click", function () {
-    if (state.playing) { stop(); return; }
-    this.textContent = "❚❚"; this.setAttribute("aria-label", "Pause animation");
-    state.playing = setInterval(function () { setIdx(state.idx >= state.frames.length - 1 ? 0 : state.idx + 1); }, 900);
+  // Loop speed (frames per second x) and range; the next two model frames are fetched ahead so the loop stays smooth.
+  var SPEEDS = [0.5, 1, 2, 4];
+  state.loop = (function () { try { return JSON.parse(localStorage.getItem("wx.loop")) || null; } catch (e) { return null; } })() || { speed: 1, range: "all" };
+  function loopBounds() {
+    var n = state.frames.length - 1, now = state.frames[state.nowIdx];
+    if (state.loop.range === "past") return [0, state.nowIdx];
+    if (state.loop.range === "24h") { var e = state.nowIdx; while (e < n && state.frames[e + 1] <= now + 24 * 3600000) e++; return [state.nowIdx, e]; }
+    return [0, n];
+  }
+  function prefetch(i) {
+    for (var k = 1; k <= 2; k++) {
+      var t = state.frames[i + k]; if (t == null) return;
+      CAT.layers.forEach(function (l) {
+        if (!l._on || !(l.gridded && l.gridded.model || l.wind)) return;
+        var model = l.wind ? l.wind.model : l.gridded.model, fields = l.wind ? ["u10", "v10"] : [l.gridded.field];
+        WXModels.manifest(model).then(function (m) {
+          fields.forEach(function (f) { if (!m.fields[f]) return; var fh = WXModels.hourFor(m, f, t); if (fh !== null) WXModels.frame(m, f, fh).catch(function () {}); });
+        }).catch(function () {});
+      });
+    }
+  }
+  function tick() {
+    var b = loopBounds(), next = state.idx >= b[1] || state.idx < b[0] ? b[0] : state.idx + 1;
+    setIdx(next); prefetch(next);
+  }
+  function startPlay() {
+    if (state.playing) clearInterval(state.playing);
+    $("playBtn").textContent = "❚❚"; $("playBtn").setAttribute("aria-label", "Pause animation");
+    state.playing = setInterval(tick, Math.round(900 / state.loop.speed));
+  }
+  $("playBtn").addEventListener("click", function () { if (state.playing) { stop(); return; } prefetch(state.idx); startPlay(); });
+  function renderLoopCtl() {
+    var b = $("loopBtn"); if (!b) return;
+    b.textContent = state.loop.speed + "×" + (state.loop.range === "past" ? " · past" : state.loop.range === "24h" ? " · 24 h" : "");
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#loopBtn,[data-loop]"); if (!b) return;
+    if (b.id === "loopBtn") { var box = $("loopBox"); box.hidden = !box.hidden; if (!box.hidden) renderLoopBox(); return; }
+    var v = b.getAttribute("data-loop");
+    if (v[0] === "s") state.loop.speed = +v.slice(1); else state.loop.range = v.slice(1);
+    try { localStorage.setItem("wx.loop", JSON.stringify(state.loop)); } catch (err) { /* private mode */ }
+    renderLoopBox(); renderLoopCtl(); if (state.playing) startPlay();
   });
+  function renderLoopBox() {
+    $("loopBox").innerHTML = '<p class="muted">Loop speed</p><div class="seg">' + SPEEDS.map(function (v) { return '<button type="button" data-loop="s' + v + '"' + (v === state.loop.speed ? ' class="on"' : "") + ">" + v + "×</button>"; }).join("") + "</div>" +
+        '<p class="muted">Loop over</p><div class="seg">' + [["all", "Whole timeline"], ["past", "Past only"], ["24h", "Next 24 h"]].map(function (r) { return '<button type="button" data-loop="r' + r[0] + '"' + (r[0] === state.loop.range ? ' class="on"' : "") + ">" + r[1] + "</button>"; }).join("") + "</div>";
+  }
+  renderLoopCtl();
   document.addEventListener("keydown", function (e) {
     if (e.target.matches("input, textarea")) return;
     if (e.key === "ArrowRight") setIdx(state.idx + 1); else if (e.key === "ArrowLeft") setIdx(state.idx - 1);
@@ -1798,20 +1990,21 @@
   // ---------- point report (unchanged logic from v0.1) ----------
   var pin = null;
   $("closePoint").addEventListener("click", function () { $("point").hidden = true; document.body.classList.remove("pt-open"); if (pin) { pin.remove(); pin = null; } updateLink(); });
-  function openPoint(lat, lon) {
+  function openPoint(lat, lon, label) {
     lat = Math.round(lat * 100) / 100; lon = Math.round(((lon + 540) % 360 - 180) * 100) / 100;
     $("hint").hidden = true;
     if (pin) pin.remove();
     var el = document.createElement("div");
     el.style.cssText = "width:14px;height:14px;border-radius:50%;background:#b45cff;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)";
     pin = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
-    state.point = { lat: lat, lon: lon, fc: null, nws: null, climo: null, err: {}, chart: "gust" };
+    state.point = { lat: lat, lon: lon, fc: null, nws: null, climo: null, err: {}, chart: "gust", label: label || (savedIdx(lat, lon) >= 0 ? state.places[savedIdx(lat, lon)].name : null) };
     $("point").hidden = false; document.body.classList.add("pt-open"); renderPoint(); updateLink();
     var P = state.point;
     getJSON("openmeteo_forecast", SRC.openmeteo_forecast.url + "?latitude=" + lat + "&longitude=" + lon +
       "&current=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max&timezone=auto&forecast_days=7")
       .then(function (j) { if (state.point === P) { P.fc = j; renderPoint(); } })
       .catch(function () { if (state.point === P) { P.err.fc = true; renderPoint(); } });
+    loadModelCompare(P);
     getJSON("nws_points", SRC.nws_points.url.replace("{lat}", lat).replace("{lon}", lon)).then(function (j) {
       var pr = j.properties || {}, rl = pr.relativeLocation && pr.relativeLocation.properties;
       P.nws = { city: pick(rl, ["city"]), st: pick(rl, ["state"]), office: pr.cwa, periods: null }; renderPoint();
@@ -1824,6 +2017,49 @@
     var ek = "ext." + lat.toFixed(1) + "," + lon.toFixed(1), ext = cacheGet(ek);
     if (ext) { P.ext = ext; renderPoint(); }
   }
+
+  // ---------- GFS vs ECMWF at the point (Open-Meteo, hourly, 7 days) ----------
+  function loadModelCompare(P) {
+    getJSON("openmeteo_forecast", SRC.openmeteo_forecast.url + "?latitude=" + P.lat + "&longitude=" + P.lon +
+      "&hourly=temperature_2m,precipitation,wind_gusts_10m&models=gfs_seamless,ecmwf_ifs025&timezone=auto&forecast_days=7")
+      .then(function (j) { if (state.point === P) { P.mc = j; renderPoint(); } })
+      .catch(function () { if (state.point === P) { P.err.mc = true; renderPoint(); } });
+  }
+  state.mcVar = "t";
+  function modelCompareHTML(P, imp) {
+    var h = "<h3>GFS vs ECMWF, hour by hour</h3>";
+    if (P.err.mc) return h + "<p class='err'>Model comparison did not load.</p>";
+    if (!P.mc || !P.mc.hourly) return h + "<p class='loading'>Loading both models…</p>";
+    var H = P.mc.hourly, v = state.mcVar, u = C.U.label(imp);
+    var spec = { t: ["temperature_2m", "Temperature", function (x) { return imp ? x * 1.8 + 32 : x; }, u.t],
+      p: ["precipitation", "Rain, running total", null, u.p], g: ["wind_gusts_10m", "Gusts", function (x) { return imp ? x / 1.609 : x; }, imp ? "mph" : "km/h"] }[v];
+    function series(model, color, name) {
+      var arr = H[spec[0] + "_" + model]; if (!arr) return null;
+      var run = 0, pts = arr.map(function (x, i) {
+        if (x == null) return [i, null];
+        if (v === "p") { run += imp ? x / 25.4 : x; return [i, run]; }
+        return [i, spec[2](x)];
+      });
+      return { name: name, color: color, width: 2, points: pts };
+    }
+    var ss = [series("gfs_seamless", "#5ebaff", "GFS"), series("ecmwf_ifs025", "#d9a6ff", "ECMWF")].filter(Boolean);
+    var ticks = []; (H.time || []).forEach(function (t, i) { if (/T00:00$/.test(t)) ticks.push([i, new Date(t).toLocaleDateString(undefined, { weekday: "short" })]); });
+    var tabs = [["t", "Temperature"], ["p", "Rain"], ["g", "Gusts"]].map(function (x) { return "<button type='button' class='chip" + (x[0] === v ? " on" : "") + "' data-mc='" + x[0] + "'>" + x[1] + "</button>"; }).join(" ");
+    h += "<div class='mctabs'>" + tabs + "</div>";
+    if (!ss.length) return h + "<p class='muted'>Neither model covers this point.</p>";
+    var all = []; ss.forEach(function (s) { s.points.forEach(function (p) { if (p[1] != null) all.push(p[1]); }); });
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+    if (v !== "t") lo = 0;
+    h += WXCharts.lines(ss, { height: 190, legendRight: true, xTicks: ticks, yMin: lo, yMax: hi + (hi - lo) * 0.05 + (v === "p" ? 0.01 : 0), yFmt: function (g) { return v === "p" ? (imp ? g.toFixed(2) : g.toFixed(0)) : Math.round(g); },
+      yTicks: [lo, (lo + hi) / 2, hi].map(function (g) { return Math.round(g * (v === "p" ? 100 : 1)) / (v === "p" ? 100 : 1); }), label: spec[1] + " (" + spec[3] + ")" });
+    var tot = ss.map(function (s) { var last = s.points.filter(function (p) { return p[1] != null; }).pop(); return last ? s.name + " " + (imp ? last[1].toFixed(2) : last[1].toFixed(0)) + " " + spec[3] : ""; }).filter(Boolean);
+    h += "<p class='note'>" + (v === "p" ? "7-day totals: " + esc(tot.join(", ")) + ". " : "") + "Where the lines split, the forecast is less certain. Data: Open-Meteo (NOAA GFS, ECMWF IFS).</p>";
+    return h;
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-mc]"); if (!b) return;
+    state.mcVar = b.getAttribute("data-mc"); renderPoint();
+  });
 
   // ---------- ACIS station records (the data behind xmACIS and NOWData) ----------
   // Relayed by worker.mjs at /api/acis/ (same origin, edge-cached 6 h). US stations only.
@@ -2004,8 +2240,10 @@
   function renderPoint() {
     var P = state.point; if (!P) return;
     var imp = state.imp, u = C.U.label(imp), h = "";
-    var title = P.nws && P.nws.city ? P.nws.city + ", " + P.nws.st : (P.fc && P.fc.timezone ? P.fc.timezone.replace(/_/g, " ").split("/").pop() + " area" : "Selected point");
-    h += '<h2 class="pt-h">' + esc(title) + "</h2>";
+    var title = P.label || (P.nws && P.nws.city ? P.nws.city + ", " + P.nws.st : (P.fc && P.fc.timezone ? P.fc.timezone.replace(/_/g, " ").split("/").pop() + " area" : "Selected point"));
+    P.title = title;
+    var saved = savedIdx(P.lat, P.lon) >= 0;
+    h += '<h2 class="pt-h">' + esc(title) + ' <button type="button" class="star' + (saved ? " on" : "") + '" id="savePlace" aria-pressed="' + saved + '" title="' + (saved ? "Remove from saved places" : "Save this place") + '">' + (saved ? "★" : "☆") + "</button></h2>";
     h += '<p class="pt-sub">' + esc(P.lat.toFixed(2) + "°, " + P.lon.toFixed(2) + "°") + (P.nws && P.nws.office ? " · NWS " + esc(P.nws.office) : "") +
       (P.fc ? " · grid elev " + esc(fmt(imp ? P.fc.elevation * 3.281 : P.fc.elevation)) + (imp ? " ft" : " m") : "") + "</p>";
     if (P.fc) {
@@ -2042,6 +2280,7 @@
     } else if (P.err.fc) h += "<p class='err'>Forecast feed failed. See Feed health.</p>";
     else h += "<p class='loading'>Loading forecast…</p>";
     if (P.nws && P.nws.periods) h += "<h3>NWS forecast</h3><div class='nws'>" + P.nws.periods.map(function (p) { return "<p><b>" + esc(p.name) + ":</b> " + esc(p.detailedForecast || p.shortForecast) + "</p>"; }).join("") + "</div>";
+    h += modelCompareHTML(P, imp);
     h += acisHTML(P, imp);
     if (P.ext) {
       var isG = P.chart === "gust";

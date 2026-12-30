@@ -76,6 +76,51 @@ FIELDS = {
         "palette": "cape",
         "decimals": 0,
     },
+    "t2m": {
+        "name": "2 m temperature",
+        "units": "°F",
+        "gfs": {"var": "TMP", "level": "2 m above ground"},
+        "ecmwf": {"param": "2t", "levtype": "sfc"},
+        "convert": lambda k: (k - 273.15) * 1.8 + 32,   # K -> °F
+        "offset": -100.0,
+        "scale": 0.01,                                   # -100 to 555 °F
+        "palette": "temp",
+        "decimals": 0,
+        "contour": {"interval": 10, "base": 32},
+    },
+    "t850": {
+        "name": "850 mb temperature",
+        "units": "°C",
+        "gfs": {"var": "TMP", "level": "850 mb"},
+        "ecmwf": {"param": "t", "levtype": "pl", "levelist": "850"},
+        "convert": lambda k: k - 273.15,                 # K -> °C (forecasters read 850 mb in °C)
+        "offset": -80.0,
+        "scale": 0.01,
+        "palette": "temp850",
+        "decimals": 0,
+        "contour": {"interval": 5, "base": 0},
+    },
+    # Wind components for the animated wind layer (not drawn as colour maps). mph, east and north.
+    "u10": {
+        "name": "10 m wind, east component",
+        "units": "mph",
+        "gfs": {"var": "UGRD", "level": "10 m above ground"},
+        "ecmwf": {"param": "10u", "levtype": "sfc"},
+        "convert": lambda ms: ms * 2.236936,
+        "offset": -300.0,
+        "scale": 0.01,
+        "palette": "none",
+    },
+    "v10": {
+        "name": "10 m wind, north component",
+        "units": "mph",
+        "gfs": {"var": "VGRD", "level": "10 m above ground"},
+        "ecmwf": {"param": "10v", "levtype": "sfc"},
+        "convert": lambda ms: ms * 2.236936,
+        "offset": -300.0,
+        "scale": 0.01,
+        "palette": "none",
+    },
 }
 
 # North America domain (degrees). GFS longitudes run 0..360; -170..-50 is 190..310.

@@ -121,6 +121,21 @@
       note: "Steering-level pattern: troughs (cold colours) and ridges (warm colours)."
     },
     {
+      id: "gfs_t2m", group: "model", name: "GFS 2 m temperature", src: "models", on: false, opacity: 0.8,
+      gridded: { model: "gfs", field: "t2m", palette: "temp" }, legendTitle: "GFS 2 m temperature (°F)", hoverLabel: "GFS temp",
+      note: "Air temperature about head height. The colour break at 32 °F marks freezing."
+    },
+    {
+      id: "gfs_t850", group: "model", name: "GFS 850 mb temperature", src: "models", on: false, opacity: 0.8,
+      gridded: { model: "gfs", field: "t850", palette: "temp850" }, legendTitle: "GFS 850 mb temperature (°C)", hoverLabel: "GFS 850 mb",
+      note: "About 1.5 km up. The 0 °C line is the classic rain and snow divider; warm air here over cold ground means sleet or freezing rain."
+    },
+    {
+      id: "gfs_wind", group: "model", name: "GFS wind animation", src: "models", on: false, opacity: 0.9,
+      wind: { model: "gfs" }, legendTitle: "GFS 10 m wind (mph)", hoverLabel: "GFS wind",
+      note: "Moving streaks follow the 10 m wind; brighter and faster means stronger. Follows the timeline."
+    },
+    {
       id: "gfs_gust", group: "model", name: "GFS surface wind gust", src: "models", on: false, opacity: 0.85,
       gridded: { model: "gfs", field: "gust", palette: "gust" }, legendTitle: "GFS surface wind gust (mph)", hoverLabel: "GFS gust",
       note: "Shown from 20 mph."
@@ -149,6 +164,21 @@
       id: "ec_z500", group: "model", name: "ECMWF 500 mb height (contours every 6 dam)", src: "models_ecmwf", on: false, opacity: 0.75,
       gridded: { model: "ecmwf", field: "z500", palette: "height500" }, legendTitle: "ECMWF 500 mb height (dam)", hoverLabel: "ECMWF 500 mb",
       note: ""
+    },
+    {
+      id: "ec_t2m", group: "model", name: "ECMWF 2 m temperature", src: "models_ecmwf", on: false, opacity: 0.8,
+      gridded: { model: "ecmwf", field: "t2m", palette: "temp" }, legendTitle: "ECMWF 2 m temperature (°F)", hoverLabel: "ECMWF temp",
+      note: "Air temperature about head height. The colour break at 32 °F marks freezing."
+    },
+    {
+      id: "ec_t850", group: "model", name: "ECMWF 850 mb temperature", src: "models_ecmwf", on: false, opacity: 0.8,
+      gridded: { model: "ecmwf", field: "t850", palette: "temp850" }, legendTitle: "ECMWF 850 mb temperature (°C)", hoverLabel: "ECMWF 850 mb",
+      note: "About 1.5 km up. The 0 °C line is the classic rain and snow divider."
+    },
+    {
+      id: "ec_wind", group: "model", name: "ECMWF wind animation", src: "models_ecmwf", on: false, opacity: 0.9,
+      wind: { model: "ecmwf" }, legendTitle: "ECMWF 10 m wind (mph)", hoverLabel: "ECMWF wind",
+      note: "Moving streaks follow the 10 m wind; brighter and faster means stronger. Follows the timeline."
     },
     {
       id: "ec_gust", group: "model", name: "ECMWF 10 m wind gust", src: "models_ecmwf", on: false, opacity: 0.85,

@@ -352,6 +352,21 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "openmeteo_geocode",
+      "name": "Open-Meteo geocoding (place search)",
+      "owner": "Open-Meteo (GeoNames data)",
+      "region": "Global",
+      "kind": "json",
+      "url": "https://geocoding-api.open-meteo.com/v1/search",
+      "test_url": "https://geocoding-api.open-meteo.com/v1/search?name=Albany&count=1",
+      "refresh_sec": 0,
+      "license": "Free for non-commercial use; GeoNames data CC BY 4.0",
+      "attribution": "Place search: Open-Meteo, GeoNames",
+      "docs": "https://open-meteo.com/en/docs/geocoding-api",
+      "note": "Searched only when you type in the place box.",
+      "phase": 1
+    },
+    {
       "id": "openmeteo_forecast",
       "name": "Open-Meteo forecast",
       "owner": "Open-Meteo",

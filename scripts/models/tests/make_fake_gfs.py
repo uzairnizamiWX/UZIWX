@@ -25,7 +25,10 @@ for fh in hours:
             ("TMP", "2 m above ground", rec(280 + 0 * LA, 0, 0, 103, 2, "t2m")),
             ("GUST", "surface", rec(20 + 0 * LA, 2, 22, 1, 0, "gust")),
             ("PWAT", "entire atmosphere (considered as a single layer)", rec(25.4 + 0 * LA, 1, 3, 200, 0, "pwat")),
-            ("CAPE", "255-0 mb above ground", rec(1500 + 0 * LA, 7, 6, 1, 0, "cape"))]
+            ("CAPE", "255-0 mb above ground", rec(1500 + 0 * LA, 7, 6, 1, 0, "cape")),
+            ("TMP", "850 mb", rec(268.15 + 0 * LA, 0, 0, 100, 850, "t")),
+            ("UGRD", "10 m above ground", rec(10 + 0 * LA, 2, 2, 103, 10, "u10")),
+            ("VGRD", "10 m above ground", rec(-5 + 0 * LA, 2, 3, 103, 10, "v10"))]
     if fh:
         s0 = 6 * ((fh - 1) // 6)
         box = (LA >= 30) & (LA <= 40) & (LO >= 260) & (LO <= 270)
