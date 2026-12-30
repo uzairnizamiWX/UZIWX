@@ -1,0 +1,27 @@
+# Europe's official weather warnings (MeteoAlarm) summarised every 30 minutes into
+# models/global/meteoalarm.json in R2 (served at /data/models/global/meteoalarm.json).
+name: global-warnings
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: global-warnings, cancel-in-progress: true }
+jobs:
+  meteoalarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q boto3 numpy pillow
+      - name: Summarise MeteoAlarm feeds
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          python scripts/global/meteoalarm.py --out "$OUT"

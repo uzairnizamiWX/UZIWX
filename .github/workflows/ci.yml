@@ -61,3 +61,4 @@ jobs:
           bash scripts/climo/test_imerg.sh
           python3 scripts/tc/test_tracks.py
           bash scripts/hist/test_hist.sh
+          bash scripts/global/test_meteoalarm.sh
