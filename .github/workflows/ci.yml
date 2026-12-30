@@ -20,6 +20,7 @@ jobs:
           node --check js/layers.js
           node --check lab/exposure.js
           node --check lab/exposure-worker.js
+          node --check js/losses.js
           node -e "global.window={};require('./js/sources.js');if(!window.WX_SOURCES.sources.length)process.exit(1)"
       - name: Every source has a licence and attribution
         run: |
@@ -52,6 +53,7 @@ jobs:
         run: |
           node --check worker.mjs
           node scripts/test_worker.mjs
+          node scripts/test_losses.mjs
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
@@ -65,6 +67,7 @@ jobs:
           bash scripts/hist/test_hist.sh
           bash scripts/global/test_meteoalarm.sh
           bash scripts/enso/test_backfill.sh
+          bash scripts/losses/test_losses.sh
           bash scripts/exposure/test_nsi.sh
           bash scripts/exposure/test_reader.sh
           python3 scripts/exposure/make_sample_parquet.py --rows 20000 --out /tmp/s.parquet && python3 scripts/exposure/to_parquet.py scripts/exposure/fixtures/mini.csv --out /tmp/m.parquet

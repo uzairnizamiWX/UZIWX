@@ -1,0 +1,38 @@
+# County loss data for the Losses tab and the point report: NWS Storm Events damage by county and zone (NOAA NCEI)
+# and NFIP flood claims paid by county and by named event (OpenFEMA). Monthly. Writes models/losses/ in R2.
+# The event list itself (data/losses/events.json) is built locally with scripts/losses/build_events.py.
+name: losses
+on:
+  schedule:
+    - cron: "23 9 3 * *"
+  workflow_dispatch:
+    inputs:
+      skip_nfip:
+        description: "Storm Events only (skip the NFIP claims download, about 2.7 million rows)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: { group: losses, cancel-in-progress: false }
+jobs:
+  losses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow boto3
+      - name: Build
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          EXTRA=""; if [ "${{ inputs.skip_nfip }}" = "true" ]; then EXTRA="--skip-nfip"; fi
+          python scripts/losses/county.py --out "$OUT" $EXTRA
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: losses-output, path: out, retention-days: 3 }
