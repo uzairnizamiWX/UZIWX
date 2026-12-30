@@ -1,0 +1,53 @@
+/* Atmorisk lab: exposure overlay */
+.xdrop{display:flex;flex-direction:column;gap:6px;padding:16px;border:1.5px dashed var(--line);border-radius:12px;background:rgba(255,255,255,.03);text-align:center}
+.xdrop b{font-size:14px}.xdrop span{font-size:12.5px}
+.xdrop .btnrow{justify-content:center;margin-top:6px}
+.xdrop .chip{min-height:34px;padding:6px 12px;font-size:13px}
+#xMsg{margin:8px 2px}
+.xdropcover{position:fixed;inset:0;z-index:1400;display:grid;place-items:center;background:rgba(7,6,12,.7);border:3px dashed var(--hot2)}
+.xdropcover div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:18px}
+.xdropcover span{font-size:13px;color:var(--mute)}
+.xmapf{display:grid;gap:6px;margin:8px 0 12px}
+.xmapf label{display:grid;grid-template-columns:120px minmax(0,1fr);gap:2px 8px;align-items:center;font-size:12.5px}
+.xmapf select{background:var(--glass2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 6px;font:inherit;font-size:12.5px}
+.xmapf em{grid-column:2;font-style:normal;font-size:11px;min-height:0}
+.xmapf em:empty{display:none}
+.xfile{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.xfile b{flex:1;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xfile .chip{min-height:30px;padding:4px 10px;font-size:12px}
+.xstats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.xstats .stat b{font-size:17px}
+.xbar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:8px 0 4px;background:rgba(255,255,255,.06)}
+.xbar i{display:block;height:100%}
+.xkey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--mute)}
+.xkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.xtwo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}
+.xtwo h4{margin:0 0 4px;font:600 12px Inter,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.xlist{list-style:none;margin:0;padding:0;font-size:12px}
+.xlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;padding:3px 0;border-top:1px solid var(--line)}
+.xlist li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xlist li em{grid-column:1/-1;font-style:normal;font-size:10.5px;color:var(--mute)}
+.xdash{list-style:none;margin:6px 0;padding:0}
+.xdash button{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:2px 8px;align-items:center;width:100%;text-align:left;padding:7px 6px;border-radius:9px;font-size:13px}
+.xdash button:hover{background:rgba(255,255,255,.06)}
+.xdash i{width:10px;height:10px;border-radius:3px}
+.xdash b{font-family:Outfit,Inter,sans-serif}
+.xdash em{grid-column:2/-1;font-style:normal;font-size:11.5px;color:var(--mute)}
+.xpop{margin:10px 0 2px;padding:9px 10px;border-radius:10px;background:rgba(180,92,255,.12);border:1px solid rgba(196,163,255,.3);font-size:12.5px;line-height:1.45}
+.xpop .xbar{margin:6px 0 3px}
+.xrec{font-size:12.5px;line-height:1.5}
+.xtip{max-width:320px;white-space:normal}
+.xlegend{position:absolute;left:12px;bottom:44px;z-index:590;width:220px;padding:9px 11px;border-radius:12px;font-size:11.5px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--shadow)}
+.xlegend b{font:600 12.5px Outfit,Inter,sans-serif}
+.xlegend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.xramp{height:9px;border-radius:4px;margin:6px 0 2px;background:linear-gradient(90deg,#2a1a4a,#6b2fb3,#b45cff,#ff7ab8,#fff2a8)}
+.xramp.pt{background:linear-gradient(90deg,#c4a3ff,#b45cff,#ff7ab8,#fff2a8)}
+.xrampk{display:flex;justify-content:space-between;color:var(--mute);font-size:10.5px;margin-bottom:3px}
+body.lab .brand::after{content:"LAB";font:700 10px Inter,sans-serif;letter-spacing:.08em;color:var(--onhot);background:var(--hot2);border-radius:5px;padding:2px 5px;margin-left:2px;align-self:center}
+body.lab .wide.labgo{display:none}
+@media (max-width:900px){.xlegend{bottom:auto;top:56px;width:180px}.xtwo{grid-template-columns:1fr}}
+.xsample{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:12px 14px;border-radius:12px;background:rgba(180,92,255,.08);border:1px solid var(--line)}
+.xsample b{font-size:13.5px}.xsample>span{font-size:12px}
+.xsample .btnrow{margin-top:4px}
+.xsample .chip{min-height:34px;padding:6px 12px;font-size:13px}
+.xsample .insel{margin-left:0;padding:6px 8px;font-size:13px}

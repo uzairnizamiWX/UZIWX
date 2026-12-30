@@ -1,0 +1,342 @@
+/* Atmorisk lab: exposure overlay. Loaded only on /lab/ (behind Cloudflare Access) on top of js/app.js.
+   Files are read in this browser by lab/exposure-worker.js; nothing is uploaded or stored on a server. */
+(function () {
+  "use strict";
+  var A = window.ATMO; if (!A || !A.map) return;
+  var map = A.map, esc = A.esc, state = A.state;
+  var $ = function (id) { return document.getElementById(id); };
+  var X = { loaded: false, summary: null, hex: null, mode: "", colour: A.readPref("x.colour", "tiv"), km: A.readPref("x.km", 15), show: true, popN: 0, mapping: null, headers: null };
+
+  // ---------- worker RPC ----------
+  var W = new Worker("/lab/exposure-worker.js", { type: "module" }), reqN = 0, waits = {};
+  W.onmessage = function (e) {
+    var m = e.data;
+    if (m.type === "progress") { msg((m.what || "Working") + "… " + m.pct + "%"); return; }
+    var w = waits[m.req]; if (!w) return; delete waits[m.req]; if (m.type === "error") w[1](new Error(m.message)); else w[0](m);
+  };
+  function ask(msg, transfer) { return new Promise(function (ok, no) { msg.req = ++reqN; waits[msg.req] = [ok, no]; W.postMessage(msg, transfer || []); }); }
+
+  // ---------- formatting ----------
+  function money(v) {
+    if (!(v > 0)) return "$0";
+    var u = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+    for (var i = 0; i < u.length; i++) if (v >= u[i][0]) { var x = v / u[i][0]; return "$" + (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)) + u[i][1]; }
+    return "$" + Math.round(v);
+  }
+  function int(n) { return Number(n || 0).toLocaleString(); }
+  function pct(a, b) { return b > 0 ? Math.round(100 * a / b) + "%" : "–"; }
+  function splitBar(s) {
+    var t = s.bldg + s.cont + s.bi;
+    if (!(t > 0)) return "";
+    return "<div class='xbar' title='Building " + money(s.bldg) + " · Contents " + money(s.cont) + " · BI " + money(s.bi) + "'><i style='width:" + (100 * s.bldg / t) + "%;background:#b45cff'></i><i style='width:" + (100 * s.cont / t) + "%;background:#4fb3e8'></i><i style='width:" + (100 * s.bi / t) + "%;background:#3ccf8e'></i></div>" +
+      "<div class='xkey'><span><i style='background:#b45cff'></i>Building " + money(s.bldg) + "</span><span><i style='background:#4fb3e8'></i>Contents " + money(s.cont) + "</span><span><i style='background:#3ccf8e'></i>BI " + money(s.bi) + "</span></div>";
+  }
+
+  // ---------- panel ----------
+  var FIELDS = [["lat", "Latitude", 1], ["lon", "Longitude", 1], ["id", "Location ID"], ["name", "Location name"], ["acc", "Account"], ["addr", "Address"], ["city", "City"], ["st", "State or province"], ["zip", "Postal code"], ["ctry", "Country"],
+    ["cons", "Construction"], ["occ", "Occupancy"], ["stories", "Stories"], ["year", "Year built"], ["bldg", "Building TIV"], ["cont", "Contents TIV"], ["bi", "BI TIV"], ["tiv", "Total TIV (if no split)"]];
+  var pop = $("pop-exposure");
+  pop.innerHTML = '<div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>Exposure overlay <span class="tag">lab</span></h2>' +
+    '<p>Drop a location file on the map or choose one below. It is read in this browser and never uploaded.</p></div>' +
+    '<div id="xDrop" class="xdrop"><b>Parquet, CSV, Excel (.xlsx) or zipped point shapefile</b><span class="muted">Latitude and longitude needed; OED-style column names are recognised. Parquet is best for large files: it is read in pieces, so 10 million locations load in seconds.</span>' +
+    '<div class="btnrow"><button type="button" class="presetbtn" id="xPick">Choose a file</button></div>' +
+    '<input type="file" id="xFile" hidden accept=".parquet,.csv,.tsv,.txt,.xlsx,.zip"></div>' +
+    '<div class="xsample"><b>Or try a synthetic global portfolio</b><span class="muted">Made-up locations around about 120 cities worldwide, with names, addresses, construction, occupancy, stories, year built and values.</span>' +
+    '<div class="btnrow"><select id="xSize" class="insel"><option value="25000">25,000 locations</option><option value="1000000" selected>1 million</option><option value="5000000">5 million</option><option value="10000000">10 million</option></select>' +
+    '<button type="button" class="chip" id="xSample">Make the sample</button></div><span class="muted small" id="xSizeNote"></span></div><div id="xMsg" class="muted small"></div><div id="xMap" hidden></div><div id="xSum" hidden></div>';
+  pop.querySelector(".pback").addEventListener("click", function (e) { e.stopPropagation(); A.togglePop("layers", document.querySelector(".mlayers")); });
+  $("xPick").addEventListener("click", function () { $("xFile").click(); });
+  $("xFile").addEventListener("change", function () { if (this.files[0]) openFile(this.files[0]); this.value = ""; });
+  $("xSample").addEventListener("click", function () { openSample(+$("xSize").value); });
+  function sizeNote() { var n = +$("xSize").value; $("xSizeNote").textContent = n >= 5000000 ? "Needs about " + (n >= 10000000 ? "0.5" : "0.25") + " GB of memory and takes " + (n >= 10000000 ? "about 10" : "about 5") + " seconds; best on a computer. On a phone use 1 million or fewer." : n >= 1000000 ? "About a second to make." : ""; }
+  $("xSize").addEventListener("change", sizeNote); sizeNote();
+  var brand = document.querySelector(".brand"); if (brand) brand.setAttribute("href", "/lab/");
+  function msg(t, bad) { $("xMsg").innerHTML = t ? "<span" + (bad ? " class='err'" : "") + ">" + esc(t) + "</span>" : ""; }
+
+  // Drag and drop anywhere on the page.
+  var dropCover = document.createElement("div"); dropCover.className = "xdropcover"; dropCover.hidden = true;
+  dropCover.innerHTML = "<div><b>Drop the location file</b><span>Read in this browser only</span></div>"; document.body.appendChild(dropCover);
+  var dragN = 0;
+  document.addEventListener("dragenter", function (e) { if (e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0) { dragN++; dropCover.hidden = false; } });
+  document.addEventListener("dragleave", function () { if (--dragN <= 0) { dragN = 0; dropCover.hidden = true; } });
+  document.addEventListener("dragover", function (e) { if (!dropCover.hidden) e.preventDefault(); });
+  document.addEventListener("drop", function (e) { if (dropCover.hidden) return; e.preventDefault(); dragN = 0; dropCover.hidden = true; var f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+  function openPanel() { if ($("pop-exposure").hidden) A.togglePop("exposure", document.querySelector('.mbtn[data-pop="exposure"]') || document.querySelector(".mlayers")); }
+  function sig(h) { var s = h.join("|"), x = 0; for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return "x.map." + (x >>> 0).toString(36); }
+
+  function openFile(file) {
+    var pq = /\.parquet$/i.test(file.name);
+    if (!pq && file.size > 600 * 1048576) { msg("That file is over 600 MB. Save it as Parquet (scripts/exposure/to_parquet.py does this) and it will load in pieces.", true); return; }
+    if (!pq && file.size > 150 * 1048576) msg("Large " + file.name.split(".").pop().toUpperCase() + " file: this may take a while. Parquet loads much faster.");
+    openPanel(); if (pq || file.size <= 150 * 1048576) msg("Reading " + file.name + "…");
+    return openSource(file, file.name);
+  }
+  function openSource(file, name, autoMap) {
+    return ask({ type: "open", file: file, name: name }).then(function (r) {
+      X.headers = r.headers; X.sample = r.sample; X.file = name; X.rows = r.rows || null;
+      var saved = A.readPref(sig(r.headers), null), mapping = autoMap || saved || r.mapping;
+      var ready = mapping.lat != null && mapping.lon != null && (mapping.bldg != null || mapping.cont != null || mapping.bi != null || mapping.tiv != null);
+      if (ready && (saved || autoMap || Object.keys(r.mapping).length >= 4)) return loadWith(mapping);
+      showMapping(mapping);
+    }).catch(function (e) { msg("Could not read " + name + ": " + e.message, true); });
+  }
+  function showMapping(m) {
+    var h = X.headers, opts = function (k) { return "<option value=''>(none)</option>" + h.map(function (x, i) { return "<option value='" + i + "'" + (m[k] === i ? " selected" : "") + ">" + esc(x) + "</option>"; }).join(""); };
+    $("xMap").innerHTML = "<h3>Match the columns</h3><p class='muted small'>" + esc(X.file) + (X.rows ? " (" + int(X.rows) + " rows)" : "") + ": pick which column holds each value. Latitude and longitude are needed; the rest are optional. Saved for files with these same columns.</p>" +
+      "<div class='xmapf'>" + FIELDS.map(function (f) {
+        var ex = m[f[0]] != null && X.sample[0] ? X.sample[0][m[f[0]]] : "";
+        return "<label><span>" + esc(f[1]) + (f[2] ? " *" : "") + "</span><select data-k='" + f[0] + "'>" + opts(f[0]) + "</select><em class='muted' data-ex='" + f[0] + "'>" + esc(ex == null ? "" : String(ex).slice(0, 24)) + "</em></label>";
+      }).join("") + "</div><div class='btnrow'><button type='button' class='presetbtn' id='xGo'>Load locations</button><button type='button' class='chip' id='xCancel'>Cancel</button></div>";
+    $("xMap").hidden = false; $("xSum").hidden = true; $("xDrop").hidden = true; document.querySelector(".xsample").hidden = true; msg("");
+    $("xMap").querySelectorAll("select").forEach(function (sel) { sel.addEventListener("change", function () { var k = sel.getAttribute("data-k"), v = sel.value; $("xMap").querySelector("[data-ex='" + k + "']").textContent = v !== "" && X.sample[0] ? String(X.sample[0][+v] || "").slice(0, 24) : ""; }); });
+    $("xGo").addEventListener("click", function () {
+      var mm = {}; $("xMap").querySelectorAll("select").forEach(function (sel) { if (sel.value !== "") mm[sel.getAttribute("data-k")] = +sel.value; });
+      if (mm.lat == null || mm.lon == null) { msg("Pick the latitude and longitude columns.", true); return; }
+      A.savePref(sig(X.headers), mm); loadWith(mm);
+    });
+    $("xCancel").addEventListener("click", function () { $("xMap").hidden = true; if (X.loaded) $("xSum").hidden = false; else { $("xDrop").hidden = false; document.querySelector(".xsample").hidden = false; } });
+  }
+  function loadWith(mapping) {
+    X.mapping = mapping; msg("Loading locations…"); $("xMap").hidden = true;
+    return ask({ type: "load", mapping: mapping }).then(loaded).catch(function (e) { msg("Could not load: " + e.message, true); });
+  }
+  function loaded(r) {
+      X.loaded = true; X.summary = r.summary; X.hex = r.hex; recCache = {}; msg("");
+      ensureLayers(); X.mode = ""; refreshView(true); renderSummary(); updateGroups();
+      var b = r.summary.box; if (b[0] <= b[2]) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 60, maxZoom: 9, duration: 800 });
+  }
+
+  // ---------- summary and controls ----------
+  function renderSummary() {
+    var s = X.summary;
+    $("xSum").innerHTML = "<div class='xfile'><b title='" + esc(s.file) + "'>" + esc(s.file) + "</b>" + (s.kind === "sample" ? "" : "<button type='button' class='chip' id='xCols'>Columns</button>") + "<button type='button' class='chip' id='xClear'>Clear</button></div>" +
+      "<div class='statgrid xstats'><div class='stat'><b>" + int(s.n) + "</b><span>locations</span></div><div class='stat'><b>" + money(s.tiv) + "</b><span>total TIV</span></div><div class='stat'><b>" + money(s.n ? s.tiv / s.n : 0) + "</b><span>average</span></div></div>" +
+      "<p class='muted small'>Loaded in " + (s.seconds < 1 ? "under a second" : s.seconds.toFixed(1) + " s") + (s.kind === "parquet" ? " from Parquet; names and addresses are read from the file when you open a location" : "") + ".</p>" +
+      (s.skipped ? "<p class='muted small'>" + int(s.skipped) + " rows skipped (no usable latitude and longitude).</p>" : "") +
+      (s.splitKnown ? splitBar(s) : "<p class='muted small'>No building, contents and BI split in this file: totals only.</p>") +
+      "<div class='xtwo'><div><h4>Construction</h4>" + topList(s.cons, s.tiv) + "</div><div><h4>Occupancy</h4>" + topList(s.occ, s.tiv) + "</div></div>" +
+      (s.ctry.length > 1 || (s.ctry[0] && s.ctry[0][0] !== "Unknown") ? "<div class='xtwo'><div><h4>Country</h4>" + topList(s.ctry, s.tiv) + "</div><div><h4>Largest locations</h4><ul class='xlist'>" + s.top.map(function (t) { return "<li><span title='" + esc(t.name || t.id) + "'>" + esc(t.name || t.id) + "</span><b>" + money(t.tiv) + "</b><em>" + esc([t.city, t.ctry].filter(function (x) { return x && x !== "Unknown"; }).join(", ")) + "</em></li>"; }).join("") + "</ul></div></div>" : "") +
+      "<div class='cmpctl'><label>Colour by <select id='xColour' class='insel'>" + [["tiv", "TIV"], ["cons", "Construction"], ["occ", "Occupancy"], ["year", "Year built"]].map(function (o) { return "<option value='" + o[0] + "'" + (X.colour === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+      "<label>Around point events (storm reports, quakes, fires) <select id='xKm' class='insel'>" + [5, 15, 25, 50, 100].map(function (k) { return "<option value='" + k + "'" + (+X.km === k ? " selected" : "") + ">" + k + " km</option>"; }).join("") + "</select></label>" +
+      "<label class='chk'><input type='checkbox' id='xShow'" + (X.show ? " checked" : "") + "> Show locations on the map</label></div>" +
+      "<h3>Under hazards now</h3><div id='xDash'><p class='muted small'>Checking live warnings, outlooks and reports…</p></div>" +
+      "<p class='muted small'>Click any warning, outlook area, fire, swath or report on the map to see the locations and TIV inside it.</p>";
+    $("xSum").hidden = false; $("xDrop").hidden = true; document.querySelector(".xsample").hidden = true;
+    if ($("xCols")) $("xCols").addEventListener("click", function () { showMapping(X.mapping || {}); });
+    $("xClear").addEventListener("click", clearAll);
+    $("xColour").addEventListener("change", function () { X.colour = this.value; A.savePref("x.colour", X.colour); paint(); renderLegend(); });
+    $("xKm").addEventListener("change", function () { X.km = +this.value; A.savePref("x.km", X.km); updateGroups(); });
+    $("xShow").addEventListener("change", function () { X.show = this.checked; X.mode = ""; refreshView(true); });
+    renderLegend();
+  }
+  function topList(list, tot) { return "<ul class='xlist'>" + list.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + money(r[1]) + "</b><em>" + pct(r[1], tot) + "</em></li>"; }).join("") + "</ul>"; }
+  function clearAll() {
+    ask({ type: "clear" }); X.loaded = false; X.summary = null; X.hex = null;
+    ["x_pts_c", "x_hex_f", "x_hex_l"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+    ["x_pts", "x_hex"].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
+    $("xSum").hidden = true; $("xDrop").hidden = false; document.querySelector(".xsample").hidden = false; legend.hidden = true; msg("");
+  }
+
+  // ---------- map layers ----------
+  var PAL = ["#b45cff", "#4fb3e8", "#3ccf8e", "#ffd34d", "#ff7a1a", "#ff5a5f", "#e879f9", "#8fd3ff"];
+  function catIndexColours(list, top) {
+    var expr = ["match", ["get", list === "cons" ? "c" : "o"]], names = X.summary[list === "cons" ? "consList" : "occList"];
+    top.forEach(function (t, k) { var i = names.indexOf(t[0]); if (i >= 0) expr.push(i, PAL[k % PAL.length]); });
+    expr.push("#8a7fa6"); return expr.length > 3 ? expr : "#8a7fa6";
+  }
+  function pointColour() {
+    if (X.colour === "cons") return catIndexColours("cons", X.summary.cons);
+    if (X.colour === "occ") return catIndexColours("occ", X.summary.occ);
+    if (X.colour === "year") return ["step", ["get", "y"], "#8a7fa6", 1800, "#ff5a5f", 1950, "#ffd34d", 1980, "#4fb3e8", 2000, "#3ccf8e"];
+    return ["interpolate", ["linear"], ["get", "r"], 0, "#c4a3ff", 0.15, "#b45cff", 0.4, "#ff7ab8", 1, "#fff2a8"];
+  }
+  function ensureLayers() {
+    if (!X.loaded || !map.isStyleLoaded()) return;
+    var E = { type: "FeatureCollection", features: [] };
+    if (!map.getSource("x_hex")) map.addSource("x_hex", { type: "geojson", data: E });
+    if (!map.getSource("x_pts")) map.addSource("x_pts", { type: "geojson", data: E });
+    if (!map.getLayer("x_hex_f")) map.addLayer({ id: "x_hex_f", type: "fill", source: "x_hex", paint: { "fill-color": ["interpolate", ["linear"], ["get", "lt"], 4, "#2a1a4a", 6, "#6b2fb3", 7, "#b45cff", 8, "#ff7ab8", 9, "#fff2a8"], "fill-opacity": 0.62 } });
+    if (!map.getLayer("x_hex_l")) map.addLayer({ id: "x_hex_l", type: "line", source: "x_hex", paint: { "line-color": "rgba(241,237,255,0.35)", "line-width": 0.6 } });
+    if (!map.getLayer("x_pts_c")) map.addLayer({ id: "x_pts_c", type: "circle", source: "x_pts", paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.5, ["*", 6, ["get", "r"]]], 10, ["+", 3, ["*", 14, ["get", "r"]]]],
+      "circle-color": pointColour(), "circle-opacity": 0.85, "circle-stroke-color": "#07060c", "circle-stroke-width": 0.6 } });
+  }
+  function paint() { if (map.getLayer("x_pts_c")) map.setPaintProperty("x_pts_c", "circle-color", pointColour()); }
+  function wantMode() {
+    if (!X.loaded || !X.show) return "off";
+    var z = map.getZoom(), small = X.summary.n <= 30000;
+    if (z >= (small ? 5 : 7.5)) return "pts";
+    return z < 3.5 ? "big" : z < 5.5 ? "mid" : "small";
+  }
+  var viewT = null;
+  function refreshView(force) {
+    if (!X.loaded) return;
+    ensureLayers();
+    var m = wantMode();
+    if (m !== X.mode || force) {
+      X.mode = m;
+      map.getSource("x_hex").setData(m === "big" || m === "mid" || m === "small" ? X.hex[m] : { type: "FeatureCollection", features: [] });
+      if (m !== "pts") map.getSource("x_pts").setData({ type: "FeatureCollection", features: [] });
+    }
+    if (m === "pts") {
+      clearTimeout(viewT);
+      viewT = setTimeout(function () {
+        var b = map.getBounds(), pad = 0.2, w = b.getEast() - b.getWest(), h = b.getNorth() - b.getSouth();
+        ask({ type: "view", box: [b.getWest() - w * pad, b.getSouth() - h * pad, b.getEast() + w * pad, b.getNorth() + h * pad], limit: 40000 }).then(function (r) {
+          if (!r.data || X.mode !== "pts") return;
+          map.getSource("x_pts").setData(r.data.fc);
+          X.viewNote = r.data.total > r.data.shown ? "Showing the " + int(r.data.shown) + " largest of " + int(r.data.total) + " locations in view: zoom in for all." : "";
+          renderLegend();
+        });
+      }, 120);
+    } else { X.viewNote = ""; renderLegend(); }
+  }
+  map.on("moveend", function () { refreshView(false); });
+  A.styleHooks.push(function () { if (X.loaded) { X.mode = ""; ensureLayers(); refreshView(true); } });
+
+  // ---------- legend ----------
+  var legend = document.createElement("div"); legend.className = "xlegend"; legend.hidden = true; document.querySelector(".stage").appendChild(legend);
+  function renderLegend() {
+    if (!X.loaded || !X.show) { legend.hidden = true; return; }
+    var s = X.summary, h = "<b>Exposure</b> <span class='muted'>" + int(s.n) + " locations</span>";
+    if (X.mode !== "pts") h += "<div class='xramp'></div><div class='xrampk'><span>$10K</span><span>$1M</span><span>$100M</span><span>$1B+</span></div><div class='muted'>TIV per hexagon. Zoom in for each location.</div>";
+    else if (X.colour === "tiv") h += "<div class='xramp pt'></div><div class='xrampk'><span>smaller</span><span>larger TIV</span></div>";
+    else if (X.colour === "year") h += [["#ff5a5f", "before 1950"], ["#ffd34d", "1950 to 1979"], ["#4fb3e8", "1980 to 1999"], ["#3ccf8e", "2000 on"], ["#8a7fa6", "unknown"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("");
+    else { var top = X.colour === "cons" ? s.cons : s.occ; h += top.map(function (t, k) { return "<div><i style='background:" + PAL[k % PAL.length] + "'></i>" + esc(t[0]) + "</div>"; }).join("") + "<div><i style='background:#8a7fa6'></i>other</div>"; }
+    if (X.viewNote) h += "<div class='muted'>" + esc(X.viewNote) + "</div>";
+    legend.innerHTML = h; legend.hidden = false;
+  }
+
+  // ---------- hover and click on exposure ----------
+  var tip = document.createElement("div"); tip.className = "hoverval xtip"; tip.hidden = true; document.querySelector(".stage").appendChild(tip);
+  var hoverI = -1, recCache = {};
+  function recHTML(r) {
+    var place = [r.addr, r.city, r.st, r.zip, r.ctry && r.ctry !== "Unknown" ? r.ctry : ""].filter(Boolean);
+    return "<b>" + esc(r.name || r.id || "Location") + "</b>" + (r.name ? " <span class='muted'>" + esc(r.id) + "</span>" : "") + (r.acc ? "<br><span class='muted'>" + esc(r.acc) + "</span>" : "") +
+      (place.length ? "<br>" + esc(place.join(", ")) : "") +
+      "<br>TIV " + money(r.tiv) + (r.bldg + r.cont + r.bi > 0 ? " <span class='muted'>(B " + money(r.bldg) + " · C " + money(r.cont) + " · BI " + money(r.bi) + ")</span>" : "") +
+      "<br>" + esc(r.cons) + " · " + esc(r.occ) + (r.stories ? " · " + r.stories + " stor" + (r.stories > 1 ? "ies" : "y") : "") + (r.year ? " · built " + r.year : "");
+  }
+  function getRec(i) { return recCache[i] ? Promise.resolve(recCache[i]) : ask({ type: "rec", i: i }).then(function (r) { return (recCache[i] = r.data); }); }
+  map.on("mousemove", function (e) {
+    if (!X.loaded) return;
+    var f = map.getLayer("x_pts_c") ? map.queryRenderedFeatures(e.point, { layers: ["x_pts_c", "x_hex_f"] }) : [];
+    if (!f.length) { tip.hidden = true; hoverI = -1; return; }
+    var p = f[0].properties; tip.style.left = (e.point.x + 14) + "px"; tip.style.top = (e.point.y + 14) + "px";
+    if (f[0].layer.id === "x_hex_f") { tip.innerHTML = "<b>" + int(p.n) + " locations</b><br>TIV " + money(p.tiv) + (p.bldg + p.cont + p.bi > 0 ? "<br><span class='muted'>B " + money(p.bldg) + " · C " + money(p.cont) + " · BI " + money(p.bi) + "</span>" : "") + "<br><span class='muted'>Click to zoom in</span>"; tip.hidden = false; return; }
+    if (p.i === hoverI) { tip.hidden = false; return; }
+    hoverI = p.i; getRec(p.i).then(function (r) { if (hoverI === p.i && r) { tip.innerHTML = recHTML(r); tip.hidden = false; } });
+  });
+  map.on("mouseleave", "x_pts_c", function () { tip.hidden = true; hoverI = -1; });
+  A.clickGuard = function (e) {
+    if (!X.loaded || !map.getLayer("x_pts_c")) return false;
+    var f = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: ["x_pts_c"] });
+    if (f.length) {
+      var hz = (A.clickable || []).filter(function (id) { return map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"; });
+      var hazard = hz.length && map.queryRenderedFeatures(e.point, { layers: hz }).length > 0;
+      if (!hazard || e.originalEvent && e.originalEvent.shiftKey) {
+        getRec(f[0].properties.i).then(function (r) { new maplibregl.Popup({ maxWidth: "320px" }).setLngLat([r.lon, r.lat]).setHTML("<div class='xrec'>" + recHTML(r) + "</div>").addTo(map); });
+        return true;
+      }
+      return false;   // a hazard is here too: its popup will list this location among the ones inside
+    }
+    var hx = map.queryRenderedFeatures(e.point, { layers: ["x_hex_f"] });
+    if (hx.length) { map.easeTo({ center: e.lngLat, zoom: Math.min(map.getZoom() + 2.5, 9) }); return true; }
+    return false;
+  };
+
+  // ---------- what's inside this hazard (popups) ----------
+  function pip(ring, x, y) { var a = false; for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) { var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) a = !a; } return a; }
+  function contains(g, x, y) {
+    if (!g) return false;
+    var polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    return polys.some(function (p) { if (!pip(p[0], x, y)) return false; for (var h = 1; h < p.length; h++) if (pip(p[h], x, y)) return false; return true; });
+  }
+  function featsAt(src, ll) { return ((state.data[src] && state.data[src].features) || []).filter(function (f) { return contains(f.geometry, ll.lng, ll.lat); }); }
+  // Which hazard shape a clicked feature stands for, in full (tiles clip shapes, so use the loaded data).
+  function hazardOf(f, ll) {
+    var id = f.layer.id, p = f.properties || {}, km = +X.km;
+    var all = function (src) { return (state.data[src] && state.data[src].features) || []; };
+    if (id === "nws_alerts_fill") {
+      var g = all("nws_alerts").filter(function (x) { var q = x.properties; return p.id ? q.id === p.id : q.event === p.event && String(q.ends || q.expires) === String(p.ends || p.expires); });
+      return { geoms: g.map(function (x) { return x.geometry; }), what: "inside this " + (p.event || "alert") };
+    }
+    if (id === "eccc_alerts_fill") return { geoms: featsAt("eccc_alerts", ll).filter(function (x) { return x.properties._name === p._name; }).map(function (x) { return x.geometry; }), what: "inside this alert" };
+    if (id === "spc_fill") return { geoms: all("spc").filter(function (x) { return x.properties.LABEL === p.LABEL; }).map(function (x) { return x.geometry; }), what: "in the SPC " + (p.LABEL2 || p.LABEL) + " area (and higher)" };
+    var polySrc = { fire_f: "hist_fire", ca_fire_f: "ca_fire", dat_f: "hist_dat", eu_f: "warn_eu", jp_f: "warn_jp" }[id];
+    if (polySrc) return { geoms: featsAt(polySrc, ll).slice(0, 1).map(function (x) { return x.geometry; }), what: id === "dat_f" ? "inside this damage swath" : id === "eu_f" ? "in this country" : id === "jp_f" ? "in this municipality" : "inside this fire perimeter" };
+    if (/^(lsr_c|spc_pts|quakes_c|gd_c|gdh_c|ca_fire_pts|nhc_storms_c)$/.test(id) && f.geometry && f.geometry.type === "Point") return { geoms: [f.geometry], km: km, what: "within " + km + " km" };
+    if (id === "spc_torn" || id === "dat_l") return { geoms: [f.geometry], km: 1.5, what: "within 1.5 km of this tornado track" };
+    if (id === "hur_l") return { geoms: [f.geometry], km: 100, what: "within 100 km of this track" };
+    return null;
+  }
+  A.popupHooks.push(function (f, ll) {
+    if (!X.loaded) return "";
+    var hz = hazardOf(f, ll); if (!hz || !hz.geoms.length) return "";
+    var n = ++X.popN, idn = "xpop" + n;
+    ask({ type: "inside", geoms: hz.geoms, km: hz.km || 0 }).then(function (r) {
+      var el = $(idn); if (!el) return;
+      var s = r.data;
+      el.innerHTML = "<b>Your exposure " + esc(hz.what) + "</b>" + (s.n ? "<br>" + int(s.n) + " location" + (s.n > 1 ? "s" : "") + " · " + money(s.tiv) + " TIV <span class='muted'>(" + pct(s.tiv, X.summary.tiv) + " of the portfolio)</span>" +
+        (X.summary.splitKnown ? splitBar(s) : "") +
+        (s.cons.length ? "<div class='muted small'>Construction: " + s.cons.slice(0, 3).map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "</div>" : "") +
+        (s.occ.length ? "<div class='muted small'>Occupancy: " + s.occ.slice(0, 3).map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "</div>" : "") +
+        "<div class='muted small'>Largest: " + s.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</div>" : "<br><span class='muted'>None of your locations.</span>");
+    });
+    return "<div class='xpop' id='" + idn + "'><b>Your exposure " + esc(hz.what) + "</b><br><span class='muted'>Counting…</span></div>";
+  });
+
+  // ---------- live dashboard: TIV under hazards now ----------
+  var groupT = null;
+  function updateGroups() { clearTimeout(groupT); groupT = setTimeout(runGroups, 600); }
+  function runGroups() {
+    if (!X.loaded || !$("xDash")) return;
+    var groups = [], by = function (src, keyFn, labelFn, filt, color, layer) {
+      var g = {};
+      ((state.data[src] && state.data[src].features) || []).forEach(function (f) { if (!f.geometry || (filt && !filt(f.properties))) return; var k = keyFn(f.properties); (g[k] = g[k] || { geoms: [], col: f.properties._col || color }).geoms.push(f.geometry); });
+      Object.keys(g).forEach(function (k) { groups.push({ key: src + ":" + k, label: labelFn(k), geoms: g[k].geoms, col: g[k].col, layer: layer }); });
+    };
+    by("nws_alerts", function (p) { return p.event; }, function (k) { return k; }, function (p) { return /Warning|Watch|Advisory|Statement/.test(p.event || ""); }, "#ffa500", "nws_alerts");
+    by("eccc_alerts", function (p) { return p._name; }, function (k) { return k + " (Canada)"; }, null, "#ff8a1a", "eccc_alerts");
+    by("spc", function (p) { return p.LABEL; }, function (k) { return "SPC day 1: " + ({ TSTM: "general thunder", MRGL: "marginal", SLGT: "slight", ENH: "enhanced", MDT: "moderate", HIGH: "high" }[k] || k) + " or higher"; }, function (p) { return p.LABEL !== "TSTM"; }, "#f6f67f", "spc");
+    if (state.data.lsr && state.data.lsr.features.length) groups.push({ key: "lsr", label: "Storm reports shown (within " + X.km + " km)", geoms: state.data.lsr.features.map(function (f) { return f.geometry; }), km: +X.km, col: "#3ccf8e", layer: "lsr" });
+    if (state.fire && state.fire.year === "current" && state.data.hist_fire && state.data.hist_fire.features.length) groups.push({ key: "fire", label: "Current US fire perimeters", geoms: state.data.hist_fire.features.map(function (f) { return f.geometry; }), col: "#ff5a1f", layer: "hist_fire" });
+    if (state.fire && state.fire.year === "current" && state.data.ca_fire) { var ca = state.data.ca_fire.features.filter(function (f) { return f.properties._k === "perim"; }); if (ca.length) groups.push({ key: "cafire", label: "Current Canada fire perimeters", geoms: ca.map(function (f) { return f.geometry; }), col: "#ff7a1a", layer: "ca_fire" }); }
+    X.groups = groups;
+    if (!groups.length) { $("xDash").innerHTML = "<p class='muted small'>No live warnings or outlooks loaded right now.</p>"; return; }
+    ask({ type: "groups", groups: groups.map(function (g) { return { key: g.key, label: g.label, geoms: g.geoms, km: g.km }; }) }).then(function (r) {
+      var rows = r.data.filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.tiv - a.tiv; });
+      var col = {}; groups.forEach(function (g) { col[g.key] = g; });
+      $("xDash").innerHTML = rows.length ? "<ul class='xdash'>" + rows.slice(0, 14).map(function (x) {
+        return "<li><button type='button' data-xg='" + esc(x.key) + "'><i style='background:" + esc(col[x.key].col || "#888") + "'></i><span>" + esc(x.label) + "</span><b>" + money(x.tiv) + "</b><em>" + int(x.n) + " loc · " + pct(x.tiv, X.summary.tiv) + "</em></button></li>";
+      }).join("") + "</ul>" : "<p class='muted small'>None of your locations is under a current warning, advisory, outlook area or loaded report.</p>";
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-xg]"); if (!b) return;
+    var g = (X.groups || []).filter(function (x) { return x.key === b.getAttribute("data-xg"); })[0]; if (!g) return;
+    if (g.layer) A.turnOn([g.layer]);
+    A.flyBox(A.bboxOf(g.geoms.map(function (x) { return { geometry: x }; })), 8);
+  });
+  A.dataHooks.push(function (id) { if (X.loaded && /^(nws_alerts|eccc_alerts|spc|lsr|hist_fire|ca_fire)$/.test(id)) updateGroups(); });
+
+  // ---------- synthetic global sample (made in the worker; every value is invented) ----------
+  function openSample(n) {
+    openPanel(); msg("Making " + int(n) + " synthetic locations…");
+    return ask({ type: "sample", n: n }).then(function (r) {
+      loaded(r);
+      var a = document.createElement("p"); a.className = "muted small";
+      a.innerHTML = "Synthetic: " + int(n) + " made-up locations around about 120 cities worldwide, for trying the overlay. <a href='#' id='xSampleDl'>Download the first 25,000 as CSV</a> to see the column layout.";
+      $("xSum").insertBefore(a, $("xSum").children[1]);
+      $("xSampleDl").addEventListener("click", function (e) {
+        e.preventDefault();
+        ask({ type: "sampleCsv", n: 25000 }).then(function (c) { var u = URL.createObjectURL(new Blob([c.text], { type: "text/csv" })); var l = document.createElement("a"); l.href = u; l.download = "atmorisk-sample-portfolio.csv"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000); });
+      });
+    }).catch(function (e) { msg("Could not make the sample: " + e.message, true); });
+  }
+
+  // Lab badge in the top bar and a one-line welcome in the Exposure menu button.
+  var eb = document.querySelector('.mbtn[data-pop="exposure"] .lock'); if (eb) eb.remove();
+  document.title = "Atmorisk lab: " + document.title.replace(/^Atmorisk by UziWX: /, "");
+})();
