@@ -238,6 +238,8 @@
     }, 400);
   }
   map.on("moveend", updateLink);
+  // Layers that only draw close in (FEMA flood zones) say so in their status, and update as you zoom.
+  map.on("zoomend", function () { CAT.layers.forEach(function (d) { if (d.minzoom && d._on) { var was = state.lstat[d.id] && state.lstat[d.id].txt; var now = map.getZoom() < d.minzoom ? "zoom in to see" : "latest"; if (was !== now && (was === "latest" || was === "zoom in to see")) { state.lstat[d.id] = { cls: now === "latest" ? "live" : "na", txt: now }; renderStatus(d.id); } } }); });
   // Tile health is judged per layer on the share of failed tiles, not on a single miss.
   // Every failure is logged to the console with the layer id and the URL, for diagnosis.
   var tileStats = {};
@@ -587,6 +589,7 @@
       setRaster(def, url);
       var k = def.time ? def.time.kind : "none";
       state.lstat[def.id] = !url ? { cls: "na", txt: t > Date.now() + 15 * 60000 && def.group !== "model" ? "observed only, up to now" : "no data at this time" }
+        : k === "none" && def.minzoom && map.getZoom() < def.minzoom ? { cls: "na", txt: "zoom in to see" }
         : k === "none" ? { cls: "live", txt: "latest" }
         : k === "forecast" && def.runLabel ? { cls: "", txt: def.runLabel({ now: Date.now() }) }
         : k === "wms" ? wmsStamp(def, t)
@@ -1764,9 +1767,18 @@
           "<p class='keyrow'><i style='background:" + ENSO_COL.nina + "'></i>La Niña <i style='background:" + ENSO_COL.neutral + "'></i>Neutral <i style='background:" + ENSO_COL.nino + "'></i>El Niño</p>";
       }
       html += "<div id='enChange'></div>";
-      if (e.strengths && e.strengths.rows && e.strengths.rows.length && e.strengths.labels) {
-        html += "<h3>Strength probabilities <span class='muted'>(CPC)</span></h3><div class='tablewrap'><table class='tbl'><tr><th>Season</th>" + e.strengths.labels.map(function (l) { return "<th>" + esc(l) + "</th>"; }).join("") + "</tr>" +
-          e.strengths.rows.map(function (x) { return "<tr><td>" + esc(x.season) + "</td>" + x.p.map(function (v) { return "<td>" + esc(v) + "%</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>";
+      if (e.strengths && e.strengths.rows && e.strengths.rows.length && e.strengths.rows[0].p.length === 9) {
+        // CPC's nine RONI bins, coldest to warmest (cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/strengths/)
+        var SB = [["Very strong", "≤ −2.0", "nina"], ["Strong", "−2.0 to −1.5", "nina"], ["Moderate", "−1.5 to −1.0", "nina"], ["Weak", "−1.0 to −0.5", "nina"], ["Neutral", "−0.5 to +0.5", "neu"],
+          ["Weak", "+0.5 to +1.0", "nino"], ["Moderate", "+1.0 to +1.5", "nino"], ["Strong", "+1.5 to +2.0", "nino"], ["Very strong", "≥ +2.0", "nino"]];
+        html += "<h3>Strength probabilities <span class='muted'>(CPC)</span></h3><p class='muted small'>Chance that the 3-month Relative Oceanic Niño Index (RONI) lands in each range, in °C. The darkest cell in each row is the most likely.</p>" +
+          "<div class='tablewrap'><table class='tbl strtbl'><thead><tr><th rowspan='2'>Season</th><th colspan='4' class='g nina'>La Niña</th><th class='g neu'>Neutral</th><th colspan='4' class='g nino'>El Niño</th><th rowspan='2'>El Niño<br>overall</th></tr><tr>" +
+          SB.map(function (b) { return "<th class='" + b[2] + "'>" + b[0] + "<br><span class='muted'>" + b[1] + "</span></th>"; }).join("") + "</tr></thead><tbody>" +
+          e.strengths.rows.map(function (x) {
+            var mx = Math.max.apply(null, x.p), nino = x.p.slice(5).reduce(function (a, v) { return a + v; }, 0);
+            return "<tr><td><b>" + esc(x.season) + "</b></td>" + x.p.map(function (v, i) { var a = v / 100; return "<td class='" + (v === mx ? "top " : "") + SB[i][2] + "' style='--a:" + (0.08 + a * 0.75).toFixed(2) + "'>" + (v ? esc(v) + "%" : "<span class='muted'>0</span>") + "</td>"; }).join("") +
+              "<td><b>" + nino + "%</b></td></tr>";
+          }).join("") + "</tbody></table></div>";
       }
       // RONI history
       var seasonSel = state.roniSeason || "ASO", vals = [];
@@ -1816,6 +1828,9 @@
         // Season codes repeat every year (a February issue's DJF is last winter, December's is next winter),
         // so each row is keyed by its season and year: the first row's middle month is the issue month.
         var seasons = {}, ser = [], latestKeys = [];
+        var m0 = +iss[0].slice(0, 4) * 12 + +iss[0].slice(5, 7) - 1, mi = iss.map(function (k) { return +k.slice(0, 4) * 12 + +k.slice(5, 7) - 1 - m0; });
+        var mname = function (n) { var a = m0 + n; return new Date(Math.floor(a / 12), a % 12, 1).toLocaleString(undefined, { month: "short" }) + " " + String(Math.floor(a / 12)).slice(2); };
+        var gaps = []; for (var g = 1; g < mi.length; g++) if (mi[g] - mi[g - 1] > 1) gaps.push(mi[g] - mi[g - 1] - 1 === 1 ? mname(mi[g - 1] + 1) : mname(mi[g - 1] + 1) + " to " + mname(mi[g] - 1));
         all.forEach(function (d, i) {
           if (!d) return;
           var y = +iss[i].slice(0, 4), m = +iss[i].slice(5, 7), start = y * 12 + m - 1 - 1;
@@ -1823,17 +1838,24 @@
             var c = SEAS.indexOf(x.season); if (c < 0) return;
             var abs = Math.floor(start / 12) * 12 + c; while (abs < start) abs += 12;      // middle month of this season, on or after the month before the issue
             var yr = Math.floor(abs / 12), k = x.season + " " + (x.season === "DJF" || x.season === "NDJ" ? (x.season === "NDJ" ? String(yr).slice(2) + "/" + String(yr + 1).slice(2) : String(yr - 1).slice(2) + "/" + String(yr).slice(2)) : String(yr));
-            (seasons[k] = seasons[k] || { abs: abs, pts: [] }).pts.push([i, x.nino]);
+            (seasons[k] = seasons[k] || { abs: abs, pts: [], by: {} }).pts.push([mi[i], x.nino]); seasons[k].by[i] = x;
             if (i === all.length - 1) latestKeys.push(k);
           });
         });
         var pal = ["#ffb38a", "#ff6b5b", "#c4a3ff", "#8fd3ff", "#3ccf8e", "#ffd34d"], k2 = 0;
         var pickKeys = (latestKeys.length ? latestKeys : Object.keys(seasons)).filter(function (sn) { return seasons[sn] && seasons[sn].pts.length >= 2; })
           .sort(function (a, b) { return seasons[a].abs - seasons[b].abs; }).slice(0, 6);
-        pickKeys.forEach(function (sn) { ser.push({ name: sn, color: pal[k2++ % pal.length], width: 1.8, points: seasons[sn].pts }); });
+        pickKeys.forEach(function (sn) { ser.push({ name: sn, color: pal[k2++ % pal.length], width: 1.8, points: seasons[sn].pts, allDots: true }); });
+        var lo = 100; ser.forEach(function (sv) { sv.points.forEach(function (pt) { lo = Math.min(lo, pt[1]); }); });
+        var yLo = lo >= 60 ? Math.floor((lo - 5) / 10) * 10 : 0, used = all.map(function (d, i) { return d ? i : -1; }).filter(function (i) { return i >= 0; });
+        var tbl = "<div class='tablewrap'><table class='tbl enchg'><thead><tr><th>Target season</th>" + used.map(function (i) { return "<th>" + esc(mname(mi[i])) + "<br><span class='muted'>forecast</span></th>"; }).join("") + "</tr></thead><tbody>" +
+          pickKeys.map(function (sn, j) { return "<tr><td><i class='ldot' style='background:" + pal[j % pal.length] + "'></i>" + esc(sn) + "</td>" + used.map(function (i) { var x = seasons[sn].by[i]; return "<td>" + (x ? x.nino + "%" : "<span class='muted'>–</span>") + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
         $("enChange").innerHTML = "<h3>How the forecast has changed <span class='muted'>(chance of El Niño, by target season)</span></h3>" +
-          (ser.length ? C.lines(ser, { xMin: 0, xMax: iss.length - 1, yMin: 0, yMax: 100, yTicks: [0, 50, 100], yFmt: function (g) { return g + "%"; }, xTicks: iss.map(function (k, i) { return [i, new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleString(undefined, { month: "short" }) + " " + k.slice(2, 4)]; }), legendRight: true, label: "Forecast change" }) : "<p class='muted'>Not enough overlap between the saved forecasts yet.</p>") +
-          "<p class='muted small'>Each line is one target season; each point is the chance CPC gave it in that month's forecast.</p>";
+          (ser.length ? C.lines(ser, { xMin: 0, xMax: mi[mi.length - 1], yMin: yLo, yMax: 100, yTicks: yLo ? [yLo, Math.round((yLo + 100) / 2), 100] : [0, 50, 100], yFmt: function (g) { return g + "%"; },
+            xTicks: used.map(function (i) { return [mi[i], mname(mi[i])]; }), padRight: 26, label: "Forecast change" }) +
+            "<div class='lkey'>" + ser.map(function (sv) { return "<span><i style='background:" + sv.color + "'></i>" + esc(sv.name) + "</span>"; }).join("") + "</div>" + tbl : "<p class='muted'>Not enough overlap between the saved forecasts yet.</p>") +
+          "<p class='muted small'>Each line is one target season; each point is the chance of El Niño CPC gave it in that month's forecast." + (yLo ? " The scale starts at " + yLo + "% so small changes show." : "") +
+          (gaps.length ? " No forecast was saved for " + esc(gaps.join(", ")) + " (the archive starts with the first run of Actions &gt; enso and its backfill), so the lines jump across " + (gaps.length > 1 ? "those months" : "that gap") + "." : "") + "</p>";
       });
     }).catch(function () {
       box.innerHTML = "<p class='muted'>ENSO data is not built yet. Run Actions &gt; enso once (and hist-data for the hurricane statistics).</p>";

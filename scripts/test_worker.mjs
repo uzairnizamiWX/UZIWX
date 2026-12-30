@@ -99,6 +99,8 @@ for (const [q, why] of [[sq(2.35, 48.85), "Paris is not in the NFHL"], ["x=1.5&y
 globalThis.fetch = async (u) => { femaUrl = String(u); return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } }); };
 const t1 = await go("/api/nfhl/tile/14/4422/6880.png", { ASSETS });
 if (t1.status !== 200 || t1.headers.get("content-type") !== "image/png" || !/layers=show%3A28/.test(femaUrl) || !/bboxSR=3857/.test(femaUrl)) { console.error("nfhl tile", t1.status, femaUrl); bad++; }
+await go("/api/nfhl/tile/12/1205/1539.png", { ASSETS });
+if (!/dpi=24/.test(femaUrl)) { console.error("nfhl tile at zoom 12 should ask for 24 dpi (same scale as zoom 14)", femaUrl); bad++; }
 if ((await go("/api/nfhl/tile/8/40/90.png", { ASSETS })).status !== 400) { console.error("nfhl tile below zoom 12 should be refused"); bad++; }
 if (bad) process.exit(1);
 console.log("worker test passed:", checks.length, "cases");

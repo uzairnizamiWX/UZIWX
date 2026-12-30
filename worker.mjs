@@ -190,7 +190,10 @@ async function nfhlTile(request, url, ctx) {
   if (z < 12 || z > 18 || x >= 2 ** z || y >= 2 ** z) return json({ error: "zoom 12 to 18 only" }, 400);
   const key = new Request(url.origin + `/api/nfhl/tile/${z}/${x}/${y}.png`), cache = caches.default, hit = await cache.match(key);
   if (hit) return hit;
-  const q = new URLSearchParams({ bbox: tileBox(z, x, y).map((v) => v.toFixed(2)).join(","), bboxSR: "3857", imageSR: "3857", size: "256,256", dpi: "96",
+  // FEMA draws layer 28 only at 1:50,000 and closer, and the server works out the scale from the box, the image size and
+  // the dpi. At zoom 14 a 256 px tile at 96 dpi is about 1:36,000; for zooms 12 and 13 a lower dpi keeps the same scale.
+  const dpi = z >= 14 ? 96 : 96 / 2 ** (14 - z);
+  const q = new URLSearchParams({ bbox: tileBox(z, x, y).map((v) => v.toFixed(2)).join(","), bboxSR: "3857", imageSR: "3857", size: "256,256", dpi: String(dpi),
     format: "png32", transparent: "true", layers: "show:28", f: "image" });
   let up;
   try { up = await fetch(NFHL + "/export?" + q, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } }); }

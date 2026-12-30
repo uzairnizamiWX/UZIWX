@@ -534,3 +534,14 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .lpopsec .lfigs{max-height:220px;overflow:auto}
 .seg.mini{display:inline-flex;margin-left:8px;vertical-align:2px}.seg.mini button{font-size:11.5px;padding:3px 9px;min-height:0}
 @media (max-width:760px){.ltbl th:nth-child(2),.ltbl td:nth-child(2){display:none}.lctl input[type=search]{min-width:0;width:100%}}
+
+/* ENSO strength table and forecast-change table (v0.11.1) */
+.strtbl{min-width:640px}
+.strtbl th,.strtbl td{text-align:center;padding:6px 6px}
+.strtbl th:first-child,.strtbl td:first-child{text-align:left}
+.strtbl th.g{font-size:12px;letter-spacing:.02em;border-bottom:2px solid currentColor}
+.strtbl th.g.nina{color:#7fc7ff}.strtbl th.g.neu{color:#bdb3d6}.strtbl th.g.nino{color:#ff9b85}
+.strtbl thead tr:nth-child(2) th{font-size:11.5px;font-weight:600;line-height:1.25}
+.strtbl td.nina{background:rgba(79,179,232,var(--a))}.strtbl td.neu{background:rgba(169,156,196,var(--a))}.strtbl td.nino{background:rgba(255,107,91,var(--a))}
+.strtbl td.top{font-weight:700;color:#fff;outline:1px solid rgba(255,255,255,.35);outline-offset:-1px}
+.enchg th,.enchg td{text-align:center}.enchg th:first-child,.enchg td:first-child{text-align:left;white-space:nowrap}

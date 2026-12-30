@@ -45,7 +45,7 @@
   }
   // Lines: series [{name, color, width, points: [[x, y]...]}], x numeric
   function lines(series, o) {
-    o = o || {}; var W = 640, H = o.height || 220, L = 36, B = 24, T = 10, R = o.legendRight ? 110 : 8;
+    o = o || {}; var W = 640, H = o.height || 220, L = 36, B = 24, T = 10, R = o.legendRight ? 110 : (o.padRight || 8);
     var xs = [], ys = [];
     series.forEach(function (s) { s.points.forEach(function (p) { if (p[1] != null) { xs.push(p[0]); ys.push(p[1]); } }); });
     if (!xs.length) return "";
@@ -64,6 +64,7 @@
       var d = "", pen = false;
       s.points.forEach(function (p) { if (p[1] == null) { pen = false; return; } d += (pen ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); pen = true; });
       body += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 1.6) + '" stroke-linejoin="round"' + (s.dash ? ' stroke-dasharray="4 3"' : "") + "><title>" + esc(s.name) + "</title></path>";
+      if (s.allDots) s.points.forEach(function (p) { if (p[1] != null) body += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="2.6" fill="' + s.color + '"><title>' + esc(s.name + ": " + p[1] + "%") + "</title></circle>"; });
       var last = s.points.filter(function (p) { return p[1] != null; }).pop();
       if (s.dot !== false && last) body += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="' + (s.width > 2 ? 3.5 : 2.2) + '" fill="' + s.color + '"/>';
       if (o.legendRight && last) body += '<text x="' + (W - R + 6) + '" y="' + (Y(last[1]) + 4).toFixed(1) + '" class="lg" fill="' + s.color + '">' + esc(s.name) + "</text>";

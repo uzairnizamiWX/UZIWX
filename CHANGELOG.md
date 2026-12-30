@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1: fixes
+
+- FEMA flood zones now draw from zoom 12. FEMA only renders the detailed zones at 1:50,000 and closer, and its server works out the scale from the tile's box and dpi, so zooms 12 and 13 are asked for at a lower dpi with the same scale as zoom 14. The layer says "zoom in to see" when you are further out.
+- Climate, strength probabilities: CPC's nine RONI ranges are now labelled (very strong, strong, moderate and weak La Niña; neutral; weak to very strong El Niño, each with its range in °C), grouped under La Niña, Neutral and El Niño, shaded by chance, with the most likely range marked and the overall chance of El Niño. The ENSO pipeline now keeps CPC's own column labels too.
+- Climate, how the forecast has changed: months are spaced as months, so a gap in the archive shows as a gap and is named; every forecast is a dot; the season names sit in a legend instead of piling up at the right edge; the scale starts nearer the data when every chance is high; and a table gives each season's chance in each forecast.
+
 ## 0.11.0: FEMA flood zones
 
 - Map: FEMA flood zones (Hazards menu), FEMA's effective National Flood Hazard Layer drawn in FEMA's own style from zoom 13. Tiles are relayed and cached by the Worker (/api/nfhl/tile/z/x/y.png, 30 days).

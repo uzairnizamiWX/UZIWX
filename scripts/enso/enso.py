@@ -54,8 +54,8 @@ def parse_strengths(page):
             except ValueError:
                 continue
             rows.append({"season": code, "p": vals})
-        elif head is None and len(r) >= 4 and not any(ch.isdigit() for ch in "".join(r[1:])):
-            head = r[1:]
+        elif head is None and len(r) >= 4 and (re.search(r"index", " ".join(r[1:]), re.I) or not any(ch.isdigit() for ch in "".join(r[1:]))):
+            head = [re.sub(r"\s+", " ", x).strip() for x in r[1:]]   # CPC labels the bins "Index <= -2.0C" and so on
     return {"labels": head, "rows": rows}
 
 
