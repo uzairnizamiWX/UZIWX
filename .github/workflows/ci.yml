@@ -21,6 +21,7 @@ jobs:
           node --check lab/exposure.js
           node --check lab/exposure-worker.js
           node --check js/losses.js
+          node --check js/flood.js
           node -e "global.window={};require('./js/sources.js');if(!window.WX_SOURCES.sources.length)process.exit(1)"
       - name: Every source has a licence and attribution
         run: |
@@ -54,6 +55,7 @@ jobs:
           node --check worker.mjs
           node scripts/test_worker.mjs
           node scripts/test_losses.mjs
+          node scripts/test_flood.mjs
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Model pipeline end to end on synthetic GFS data
