@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0: realistic sample placement and the exposure report
+
+- Synthetic sample on land: every sample location is now placed using a land and built-up-area grid for each of its 117 cities (Natural Earth 1:10m land, lakes and urban areas, drawn at about 250 m and pooled to 1 km cells, kept about a kilometre off shorelines; lab/data/metros.json, 245 KB). About 87% fall inside built-up areas; warehouses, plants and data centres also take outskirts. Checked against the original coastline and lake outlines: 0 of 200,000 browser-sample points and 0 of 100,000 Parquet-sample points in water. The Parquet sample script uses the same grids. Rebuild with scripts/exposure/build_metro_masks.py.
+- Exposure report (lab): opens from the Exposure panel. Portfolio by construction, occupancy, country, year built and stories; TIV under every current hazard (US and Canada alerts by type, SPC day 1 categories, MeteoAlarm and JMA levels, GDACS events, M5+ earthquakes, model forecast cyclone tracks, storm reports, current fires); historical hits from the loaded history layers (hurricane tracks by storm, SPC reports by type and by day, US fire perimeters, Canada burned areas, NWS surveyed tornado paths, GDACS events by year). Layers not yet loaded are listed with a Load button. Each row opens to the top construction, occupancy and largest locations (click to fly there). Distances for point events and tracks can be set in the report.
+- Downloads: summary CSV (one row per hazard, with a portfolio total), every location under current hazards or hit historically as CSV (one row per location and hazard, up to 1 million rows, with IDs, names and addresses, also read back from Parquet files), the report as a standalone HTML file, and print or save as PDF.
+- Faster hazard searches: each polygon, point and track segment is searched only in its own small area, so hundreds of tracks or thousands of reports stay quick on millions of locations.
+
 ## 0.7.0: Parquet and 10-million-location portfolios (includes 0.6.0, which was not deployed on its own)
 
 - Parquet files in the exposure overlay, read in pieces straight from the file with hyparquet (MIT, bundled with its zstd, gzip, brotli and lz4 decoders in lab/vendor, no WebAssembly). Only the numeric and category columns are held in memory; names and addresses stay in the file and are read back when a location is opened. 1 million rows load in about 2 seconds, 10 million in about 15.

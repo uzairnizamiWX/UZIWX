@@ -280,44 +280,46 @@ async function pqLoad(mapping) {
 // ---------- synthetic global sample: every value comes from the row number, so any row can be rebuilt ----------
 function hash(a, b) { var h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
 function gauss(i, k) { return Math.sqrt(-2 * Math.log(hash(i, k) + 1e-12)) * Math.cos(6.283185307 * hash(i, k + 1)); }
-// [city, country, area, lat, lon, weight, value factor]
-var METROS = [
-  ["New York", "US", "NY", 40.71, -74.0, 19, 1.2], ["Los Angeles", "US", "CA", 34.05, -118.24, 13, 1.15], ["Chicago", "US", "IL", 41.88, -87.63, 9.5, 1], ["Dallas", "US", "TX", 32.78, -96.8, 7.6, 0.95], ["Houston", "US", "TX", 29.76, -95.37, 7.1, 0.95],
-  ["Washington", "US", "DC", 38.9, -77.04, 6.3, 1.1], ["Philadelphia", "US", "PA", 39.95, -75.17, 6.2, 1], ["Miami", "US", "FL", 25.76, -80.19, 6.1, 1.05], ["Atlanta", "US", "GA", 33.75, -84.39, 6.1, 0.95], ["Boston", "US", "MA", 42.36, -71.06, 4.9, 1.15],
-  ["Phoenix", "US", "AZ", 33.45, -112.07, 4.9, 0.9], ["San Francisco", "US", "CA", 37.77, -122.42, 4.7, 1.3], ["Seattle", "US", "WA", 47.61, -122.33, 4, 1.15], ["Minneapolis", "US", "MN", 44.98, -93.27, 3.7, 0.95], ["Denver", "US", "CO", 39.74, -104.99, 3, 1],
-  ["Tampa", "US", "FL", 27.95, -82.46, 3.2, 0.95], ["St. Louis", "US", "MO", 38.63, -90.2, 2.8, 0.9], ["Charlotte", "US", "NC", 35.23, -80.84, 2.7, 0.95], ["Orlando", "US", "FL", 28.54, -81.38, 2.7, 0.95], ["San Antonio", "US", "TX", 29.42, -98.49, 2.6, 0.9],
-  ["Kansas City", "US", "MO", 39.1, -94.58, 2.2, 0.9], ["Nashville", "US", "TN", 36.16, -86.78, 2, 0.95], ["Oklahoma City", "US", "OK", 35.47, -97.52, 1.4, 0.85], ["New Orleans", "US", "LA", 29.95, -90.07, 1.3, 0.9], ["Salt Lake City", "US", "UT", 40.76, -111.89, 1.3, 0.95],
-  ["Toronto", "CA", "ON", 43.65, -79.38, 6.2, 1], ["Montreal", "CA", "QC", 45.5, -73.57, 4.3, 0.9], ["Vancouver", "CA", "BC", 49.28, -123.12, 2.6, 1.1], ["Calgary", "CA", "AB", 51.05, -114.07, 1.5, 0.95],
-  ["Mexico City", "MX", "CMX", 19.43, -99.13, 9, 0.45], ["Monterrey", "MX", "NLE", 25.69, -100.32, 2.5, 0.45], ["Guadalajara", "MX", "JAL", 20.66, -103.35, 2.5, 0.4],
-  ["São Paulo", "BR", "SP", -23.55, -46.63, 11, 0.5], ["Rio de Janeiro", "BR", "RJ", -22.91, -43.17, 6, 0.5], ["Buenos Aires", "AR", "", -34.6, -58.38, 7, 0.45], ["Santiago", "CL", "", -33.45, -70.67, 4, 0.55], ["Bogotá", "CO", "", 4.71, -74.07, 4, 0.4], ["Lima", "PE", "", -12.05, -77.04, 4, 0.4],
-  ["San Juan", "PR", "", 18.47, -66.11, 1, 0.8], ["Kingston", "JM", "", 18.02, -76.8, 0.6, 0.5], ["Nassau", "BS", "", 25.05, -77.35, 0.3, 0.9],
-  ["London", "GB", "", 51.51, -0.13, 11, 1.3], ["Manchester", "GB", "", 53.48, -2.24, 2.5, 0.95], ["Paris", "FR", "", 48.86, 2.35, 9.5, 1.2], ["Lyon", "FR", "", 45.76, 4.84, 1.8, 0.95], ["Marseille", "FR", "", 43.3, 5.37, 1.6, 0.9],
-  ["Berlin", "DE", "", 52.52, 13.4, 4.5, 1], ["Hamburg", "DE", "", 53.55, 9.99, 2.5, 1.05], ["Munich", "DE", "", 48.14, 11.58, 2.8, 1.15], ["Frankfurt", "DE", "", 50.11, 8.68, 2.5, 1.15], ["Cologne", "DE", "", 50.94, 6.96, 2.2, 1],
-  ["Madrid", "ES", "", 40.42, -3.7, 6.5, 0.9], ["Barcelona", "ES", "", 41.39, 2.17, 5, 0.9], ["Milan", "IT", "", 45.46, 9.19, 4.5, 1], ["Rome", "IT", "", 41.9, 12.5, 4, 0.9], ["Naples", "IT", "", 40.85, 14.27, 2.5, 0.75],
-  ["Amsterdam", "NL", "", 52.37, 4.9, 2.5, 1.15], ["Rotterdam", "NL", "", 51.92, 4.48, 2, 1.05], ["Brussels", "BE", "", 50.85, 4.35, 2.5, 1], ["Zurich", "CH", "", 47.38, 8.54, 1.5, 1.5], ["Vienna", "AT", "", 48.21, 16.37, 2.5, 1.05],
-  ["Copenhagen", "DK", "", 55.68, 12.57, 1.8, 1.15], ["Stockholm", "SE", "", 59.33, 18.07, 2.3, 1.1], ["Oslo", "NO", "", 59.91, 10.75, 1.4, 1.25], ["Helsinki", "FI", "", 60.17, 24.94, 1.4, 1.05], ["Dublin", "IE", "", 53.35, -6.26, 1.9, 1.1],
-  ["Warsaw", "PL", "", 52.23, 21.01, 3, 0.65], ["Prague", "CZ", "", 50.08, 14.44, 1.7, 0.7], ["Budapest", "HU", "", 47.5, 19.04, 2.5, 0.6], ["Bucharest", "RO", "", 44.43, 26.1, 2, 0.5], ["Athens", "GR", "", 37.98, 23.73, 3.2, 0.7],
-  ["Lisbon", "PT", "", 38.72, -9.14, 2.8, 0.8], ["Istanbul", "TR", "", 41.01, 28.98, 12, 0.5], ["Izmir", "TR", "", 38.42, 27.14, 2.5, 0.45],
-  ["Dubai", "AE", "", 25.2, 55.27, 3.3, 1], ["Riyadh", "SA", "", 24.71, 46.68, 5, 0.8], ["Tel Aviv", "IL", "", 32.09, 34.78, 2, 1.05], ["Cairo", "EG", "", 30.04, 31.24, 10, 0.3],
-  ["Lagos", "NG", "", 6.52, 3.38, 8, 0.25], ["Nairobi", "KE", "", -1.29, 36.82, 3.5, 0.3], ["Johannesburg", "ZA", "", -26.2, 28.05, 5, 0.4], ["Cape Town", "ZA", "", -33.92, 18.42, 3.5, 0.45], ["Casablanca", "MA", "", 33.57, -7.59, 3, 0.35],
-  ["Mumbai", "IN", "MH", 19.08, 72.88, 12, 0.3], ["Delhi", "IN", "DL", 28.61, 77.21, 12, 0.3], ["Bengaluru", "IN", "KA", 12.97, 77.59, 7, 0.3], ["Chennai", "IN", "TN", 13.08, 80.27, 5, 0.28], ["Kolkata", "IN", "WB", 22.57, 88.36, 5, 0.25],
-  ["Dhaka", "BD", "", 23.81, 90.41, 5, 0.2], ["Karachi", "PK", "", 24.86, 67.0, 5, 0.2], ["Bangkok", "TH", "", 13.76, 100.5, 8, 0.45], ["Ho Chi Minh City", "VN", "", 10.82, 106.63, 6, 0.35], ["Hanoi", "VN", "", 21.03, 105.85, 4, 0.33],
-  ["Jakarta", "ID", "", -6.21, 106.85, 10, 0.4], ["Manila", "PH", "", 14.6, 120.98, 9, 0.4], ["Kuala Lumpur", "MY", "", 3.14, 101.69, 5, 0.55], ["Singapore", "SG", "", 1.35, 103.82, 5, 1.2],
-  ["Shanghai", "CN", "SH", 31.23, 121.47, 16, 0.65], ["Beijing", "CN", "BJ", 39.9, 116.4, 13, 0.65], ["Shenzhen", "CN", "GD", 22.54, 114.06, 10, 0.7], ["Guangzhou", "CN", "GD", 23.13, 113.26, 9, 0.6], ["Chengdu", "CN", "SC", 30.57, 104.07, 6, 0.5],
-  ["Wuhan", "CN", "HB", 30.59, 114.31, 5, 0.5], ["Hong Kong", "HK", "", 22.32, 114.17, 6, 1.3], ["Taipei", "TW", "", 25.03, 121.57, 5, 0.9], ["Seoul", "KR", "", 37.57, 126.98, 12, 0.95], ["Busan", "KR", "", 35.18, 129.08, 3, 0.85],
-  ["Tokyo", "JP", "13", 35.68, 139.69, 20, 1.15], ["Osaka", "JP", "27", 34.69, 135.5, 9, 1], ["Nagoya", "JP", "23", 35.18, 136.91, 5, 0.95], ["Fukuoka", "JP", "40", 33.59, 130.4, 2.5, 0.9], ["Sapporo", "JP", "01", 43.06, 141.35, 2, 0.85],
-  ["Sydney", "AU", "NSW", -33.87, 151.21, 5.3, 1.15], ["Melbourne", "AU", "VIC", -37.81, 144.96, 5.1, 1.1], ["Brisbane", "AU", "QLD", -27.47, 153.03, 2.6, 1], ["Perth", "AU", "WA", -31.95, 115.86, 2.2, 1], ["Auckland", "NZ", "", -36.85, 174.76, 1.7, 1]];
+// Cities and their land / built-up grids come from lab/data/metros.json (Natural Earth 1:10m, about 1 km cells;
+// see scripts/exposure/build_metro_masks.py). Each entry: [city, country, area, lat, lon, weight, value factor, grid].
+var METROS = null, CUM_M = null;
+async function inflate(b64) { var bin = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); }); return new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()); }
+async function loadMetros() {
+  if (METROS) return;
+  var j = await (await fetch(new URL("./data/metros.json", import.meta.url))).json(), out = [];
+  for (var k = 0; k < j.cities.length; k++) {
+    var c = j.cities[k], g = c.grid, cells = await inflate(g.deflate), urb = [], land = [];
+    for (var q = 0; q < cells.length; q++) { if (cells[q] >= 1) land.push(q); if (cells[q] === 2) urb.push(q); }
+    out.push([c.city, c.cc, c.area, c.lat, c.lon, c.w, c.f, { lat1: g.lat1, lon0: g.lon0, step: g.step, nx: g.nx, ny: g.ny, cells: cells, urb: Uint32Array.from(urb), land: Uint32Array.from(land) }]);
+  }
+  METROS = out; CUM_M = []; var t = 0; METROS.forEach(function (m) { t += m[5]; CUM_M.push(t); }); CUM_M.tot = t;
+}
+// A spot on land near the city: tries a spread around the centre and keeps the first try that lands on the
+// wanted kind of cell (built-up, or any land for warehouses and plants); otherwise a random cell of that kind.
+function placeIn(m, i, sp, wantUrban) {
+  var g = m[7], need = wantUrban && g.urb.length >= 30 ? 2 : 1;
+  for (var t = 0; t < 24; t++) {
+    var s2 = sp * (1 + t / 8), la = m[3] + gauss(i, 40 + 2 * t) * s2 * 0.8, lo = m[4] + gauss(i, 90 + 2 * t) * s2;
+    var r = Math.floor((g.lat1 - la) / g.step), c = Math.floor((lo - g.lon0) / g.step);
+    if (r >= 0 && r < g.ny && c >= 0 && c < g.nx && g.cells[r * g.nx + c] >= need) return [la, lo];
+  }
+  var list = need === 2 ? g.urb : g.land.length ? g.land : null;
+  if (!list) return [m[3], m[4]];
+  var q = list[Math.floor(hash(i, 150) * list.length)], rr = Math.floor(q / g.nx), cc = q % g.nx;
+  return [g.lat1 - (rr + hash(i, 151)) * g.step, g.lon0 + (cc + hash(i, 152)) * g.step];
+}
 var OCCS = [["Office", 9e6, 0.6, 0.35, 2, 12, 16], ["Retail", 3e6, 0.9, 0.25, 1, 2, 18], ["Warehouse", 7e6, 1.2, 0.15, 1, 1, 14], ["Light manufacturing", 8e6, 1, 0.3, 1, 2, 10], ["Restaurant", 1.2e6, 0.5, 0.3, 1, 1, 8],
   ["Hotel", 15e6, 0.4, 0.4, 3, 20, 6], ["Apartments", 12e6, 0.2, 0.1, 2, 15, 14], ["Hospital", 40e6, 0.8, 0.4, 3, 10, 3], ["School", 10e6, 0.3, 0.05, 1, 3, 6], ["Data center", 25e6, 1.2, 0.5, 1, 2, 2]];
 var CONS = ["Wood frame", "Joisted masonry", "Non-combustible", "Masonry non-combustible", "Modified fire resistive", "Fire resistive"];
 var COMPANY = ["Northwind", "Bluepeak", "Harborline", "Crescent", "Summit Ridge", "Ironwood", "Silverleaf", "Redstone", "Clearwater", "Granite Bay", "Lumen", "Orchard", "Meridian", "Pinecrest", "Starling", "Tidewater"];
 var KIND = { Office: "Offices", Retail: "Store", Warehouse: "Distribution Centre", "Light manufacturing": "Plant", Restaurant: "Restaurant", Hotel: "Hotel", Apartments: "Residences", Hospital: "Medical Centre", School: "Academy", "Data center": "Data Centre" };
-var CUM_M = [], CUM_O = [];
-(function () { var t = 0; METROS.forEach(function (m) { t += m[5]; CUM_M.push(t); }); CUM_M.tot = t; t = 0; OCCS.forEach(function (o) { t += o[6]; CUM_O.push(t); }); CUM_O.tot = t; })();
+var CUM_O = [];
+(function () { var t = 0; OCCS.forEach(function (o) { t += o[6]; CUM_O.push(t); }); CUM_O.tot = t; })();
+var OUTSKIRTS = { Warehouse: 0.45, "Light manufacturing": 0.45, "Data center": 0.5, School: 0.15, Hospital: 0.05 };
 function pickCum(cum, u) { var x = u * cum.tot, lo = 0, hi = cum.length - 1; while (lo < hi) { var mid = (lo + hi) >> 1; if (cum[mid] < x) lo = mid + 1; else hi = mid; } return lo; }
 function sampleCore(i) {
-  var m = METROS[pickCum(CUM_M, hash(i, 1))], oi = pickCum(CUM_O, hash(i, 2)), o = OCCS[oi], sp = 0.1 + 0.25 * hash(i, 3);
-  var lat = m[3] + gauss(i, 4) * sp * 0.8, lon = m[4] + gauss(i, 6) * sp;
+  var m = METROS[pickCum(CUM_M, hash(i, 1))], oi = pickCum(CUM_O, hash(i, 2)), o = OCCS[oi], sp = 0.08 + 0.22 * hash(i, 3);
+  var ll = placeIn(m, i, sp, hash(i, 5) >= (OUTSKIRTS[o[0]] || 0.08)), lat = ll[0], lon = ll[1];
   var st = o[4] + Math.floor(Math.pow(hash(i, 8), 2) * (o[5] - o[4] + 1));
   var bv = Math.round(o[1] * m[6] * Math.exp(0.75 * gauss(i, 9)) / 1000) * 1000, cv = Math.round(bv * o[2] * (0.6 + 0.8 * hash(i, 11)) / 1000) * 1000, bi = Math.round(bv * o[3] * (0.5 + hash(i, 12)) / 1000) * 1000;
   var yr = Math.min(2025, Math.round(1950 + 75 * Math.pow(hash(i, 13), 0.8) - (hash(i, 14) < 0.08 ? 40 * hash(i, 15) : 0)));
@@ -432,26 +434,89 @@ async function done(s, withRecs) {
   if (withRecs) for (var k = 0; k < s.top.length; k++) out.top.push(await rec(s.top[k][0]));
   return out;
 }
-function insideSum(geoms, km) {
-  var s = Sum(), seen = P.seen, touched = [];
-  var mark = function (i) { if (seen[i]) return; seen[i] = 1; touched.push(i); add(s, i); };
-  geoms.forEach(function (g) {
-    if (!g) return;
-    var t = g.type, b = geomBox(g), pad = km ? km / 111 : 0, padx = km ? km / (111 * Math.max(0.2, Math.cos(((b[1] + b[3]) / 2) * D2R))) : 0;
-    var box = [b[0] - padx, b[1] - pad, b[2] + padx, b[3] + pad];
-    if (t === "Polygon" || t === "MultiPolygon") {
-      var polys = t === "Polygon" ? [g.coordinates] : g.coordinates;
-      eachInBox(box, function (i) { if (seen[i]) return; for (var k = 0; k < polys.length; k++) if (polyContains(polys[k], P.lon[i], P.lat[i])) { mark(i); return; } });
-    } else if (t === "Point" || t === "MultiPoint") {
-      var pts = t === "Point" ? [g.coordinates] : g.coordinates;
-      eachInBox(box, function (i) { if (seen[i]) return; for (var k = 0; k < pts.length; k++) if (kmBetween(P.lon[i], P.lat[i], pts[k][0], pts[k][1]) <= km) { mark(i); return; } });
-    } else if (t === "LineString" || t === "MultiLineString") {
-      var lines = t === "LineString" ? [g.coordinates] : g.coordinates;
-      eachInBox(box, function (i) { if (seen[i]) return; for (var l = 0; l < lines.length; l++) for (var k = 1; k < lines[l].length; k++) if (kmToSegment(P.lon[i], P.lat[i], lines[l][k - 1], lines[l][k]) <= km) { mark(i); return; } });
-    }
-  });
+// Every location inside a set of shapes, each location counted once. Each part (polygon, point, segment)
+// is searched only in its own small box, so thousands of reports or long tracks stay quick.
+function scan(geoms, km, onHit) {
+  var seen = P.seen, touched = [];
+  var mark = function (i) { seen[i] = 1; touched.push(i); onHit(i); };
+  var pad = function (b) { var py = km / 111, px = km / (111 * Math.max(0.2, Math.cos(((b[1] + b[3]) / 2) * D2R))); return [b[0] - px, b[1] - py, b[2] + px, b[3] + py]; };
+  var ringBox = function (r) { var b = [180, 90, -180, -90]; for (var q = 0; q < r.length; q++) { b[0] = Math.min(b[0], r[q][0]); b[1] = Math.min(b[1], r[q][1]); b[2] = Math.max(b[2], r[q][0]); b[3] = Math.max(b[3], r[q][1]); } return b; };
+  (function walk(list) {
+    list.forEach(function (g) {
+      if (!g) return;
+      var t = g.type, c = g.coordinates;
+      if (t === "GeometryCollection") return walk(g.geometries || []);
+      if (!c) return;
+      if (t === "Polygon" || t === "MultiPolygon") (t === "Polygon" ? [c] : c).forEach(function (poly) {
+        eachInBox(ringBox(poly[0]), function (i) { if (!seen[i] && polyContains(poly, P.lon[i], P.lat[i])) mark(i); });
+      });
+      else if (t === "Point" || t === "MultiPoint") (t === "Point" ? [c] : c).forEach(function (pt) {
+        eachInBox(pad([pt[0], pt[1], pt[0], pt[1]]), function (i) { if (!seen[i] && kmBetween(P.lon[i], P.lat[i], pt[0], pt[1]) <= km) mark(i); });
+      });
+      else if (t === "LineString" || t === "MultiLineString") (t === "LineString" ? [c] : c).forEach(function (line) {
+        if (line.length === 1) line = [line[0], line[0]];
+        for (var k = 1; k < line.length; k++) {
+          var a0 = line[k - 1], a1 = line[k];
+          eachInBox(pad([Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.max(a0[0], a1[0]), Math.max(a0[1], a1[1])]), function (i) { if (!seen[i] && kmToSegment(P.lon[i], P.lat[i], a0, a1) <= km) mark(i); });
+        }
+      });
+    });
+  })(geoms);
   for (var k = 0; k < touched.length; k++) seen[touched[k]] = 0;
-  return s;
+  return touched;
+}
+function insideSum(geoms, km) { var s = Sum(); scan(geoms, km || 0, function (i) { add(s, i); }); return s; }
+
+// Text (ID, name, address) for many locations at once: Parquet is read one row group at a time.
+async function textMany(idx) {
+  var out = new Map();
+  if (SRC.kind !== "parquet") { for (var k = 0; k < idx.length; k++) out.set(idx[k], await textOf(idx[k])); return out; }
+  var keys = TEXT_KEYS.filter(function (k) { return SRC.mapping[k] != null; }); if (!keys.length) return out;
+  var rows = idx.map(function (i) { return [P.rowOf ? P.rowOf[i] : i, i]; }).sort(function (a, b) { return a[0] - b[0]; });
+  var start = 0, groups = SRC.md.row_groups.map(function (g) { var r = [start, start + Number(g.num_rows)]; start = r[1]; return r; }), j = 0;
+  for (var gi = 0; gi < groups.length && j < rows.length; gi++) {
+    var g = groups[gi]; if (rows[j][0] >= g[1]) continue;
+    var want = []; while (j < rows.length && rows[j][0] < g[1]) want.push(rows[j++]);
+    await parquetRead({ file: SRC.file, metadata: SRC.md, compressors: compressors, columns: keys.map(function (k) { return SRC.names[SRC.mapping[k]]; }), rowStart: g[0], rowEnd: g[1],
+      onComplete: function (data) { want.forEach(function (w) { var r = data[w[0] - g[0]] || [], o = {}; keys.forEach(function (k, n) { if (r[n] != null && r[n] !== "") o[k] = String(r[n]); }); out.set(w[1], o); }); } });
+  }
+  return out;
+}
+// The report: one line per hazard group, with the split, top construction and occupancy and the largest locations.
+async function report(groups, nTop) {
+  var res = [], need = [];
+  groups.forEach(function (g) {
+    var s = insideSum(g.geoms, g.km || 0);
+    res.push({ key: g.key, n: s.n, tiv: s.bldg + s.cont + s.bi, bldg: s.bldg, cont: s.cont, bi: s.bi, cons: tops(s.cons, P.consD.list).slice(0, 3), occ: tops(s.occ, P.occD.list).slice(0, 3), topIdx: s.top.slice(0, nTop).map(function (t) { return t[0]; }) });
+  });
+  res.forEach(function (r) { need = need.concat(r.topIdx); });
+  var text = await textMany(need.filter(function (v, k, a) { return a.indexOf(v) === k; }));
+  res.forEach(function (r) { r.top = r.topIdx.map(function (i) { var t = text.get(i) || {}; return { id: t.id || "Row " + ((P.rowOf ? P.rowOf[i] : i) + 1), name: t.name || "", city: t.city || "", ctry: P.ctryD.list[P.ctry[i]], tiv: tiv(i), lon: P.lon[i], lat: P.lat[i] }; }); delete r.topIdx; });
+  return res;
+}
+// CSV of every location in each group: one row per location and hazard.
+async function exportCsv(groups, cap) {
+  var q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var lines = ["Section,Hazard,Event,LocNumber,LocName,AccNumber,City,AreaCode,CountryCode,Latitude,Longitude,ConstructionCode,OccupancyCode,NumberOfStoreys,YearBuilt,BuildingTIV,ContentsTIV,BITIV,TIV"];
+  var hits = [], total = 0, truncated = false;
+  for (var gi = 0; gi < groups.length && !truncated; gi++) {
+    var g = groups[gi], idx = scan(g.geoms, g.km || 0, function () {});
+    if (total + idx.length > cap) { idx = idx.slice(0, cap - total); truncated = true; }
+    total += idx.length; hits.push([g, idx]);
+    progress(10 + 40 * gi / groups.length, "Finding locations");
+  }
+  var all = []; hits.forEach(function (h) { all = all.concat(h[1]); });
+  var text = await textMany(all.filter(function (v, k, a) { return k === 0 || v !== a[k - 1]; }));
+  hits.forEach(function (h, hi) {
+    var g = h[0];
+    h[1].forEach(function (i) {
+      var t = text.get(i) || {};
+      lines.push([g.section, g.hazard, g.event || "", t.id || "Row " + ((P.rowOf ? P.rowOf[i] : i) + 1), t.name, t.acc, t.city, t.st, P.ctryD.list[P.ctry[i]] === "Unknown" ? "" : P.ctryD.list[P.ctry[i]],
+        P.lat[i].toFixed(5), P.lon[i].toFixed(5), P.consD.list[P.cons[i]], P.occD.list[P.occ[i]], P.stories[i] || "", P.year[i] || "", Math.round(P.bldg[i]), Math.round(P.cont[i]), Math.round(P.bi[i]), Math.round(tiv(i))].map(q).join(","));
+    });
+    progress(60 + 35 * hi / hits.length, "Writing the file");
+  });
+  return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: total, truncated: truncated };
 }
 function viewPoints(b, limit) {
   var total = 0; eachInBox(b, function () { total++; });
@@ -473,6 +538,13 @@ async function summary(file) {
   for (var i = 0; i < P.n; i++) { add(s, i); var t = tiv(i); if (t > mx) mx = t; box[0] = Math.min(box[0], P.lon[i]); box[1] = Math.min(box[1], P.lat[i]); box[2] = Math.max(box[2], P.lon[i]); box[3] = Math.max(box[3], P.lat[i]); }
   P.maxTiv = mx;
   var f = await done(s, true);
+  var yb = [["Before 1950", 0], ["1950 to 1979", 0], ["1980 to 1999", 0], ["2000 on", 0], ["Unknown", 0]], sb = [["1 story", 0], ["2 to 3", 0], ["4 to 7", 0], ["8 and up", 0], ["Unknown", 0]];
+  for (var k = 0; k < P.n; k++) {
+    var y = P.year[k], st = P.stories[k], tv = tiv(k);
+    yb[!y ? 4 : y < 1950 ? 0 : y < 1980 ? 1 : y < 2000 ? 2 : 3][1] += tv;
+    sb[!st ? 4 : st === 1 ? 0 : st <= 3 ? 1 : st <= 7 ? 2 : 3][1] += tv;
+  }
+  f.yearBands = yb.filter(function (x) { return x[1] > 0; }); f.storyBands = sb.filter(function (x) { return x[1] > 0; });
   f.box = box; f.skipped = P.skipped; f.splitKnown = P.splitKnown; f.consList = P.consD.list; f.occList = P.occD.list; f.ctryList = P.ctryD.list; f.file = file; f.kind = SRC.kind;
   return f;
 }
@@ -502,10 +574,13 @@ self.onmessage = async function (ev) {
       await finishReply(reply, NAME, t0);
     } else if (m.type === "sample") {
       var t1 = Date.now(); FILE = null; NAME = "Atmorisk global sample, " + m.n.toLocaleString() + " locations (synthetic)";
+      await loadMetros();
       P = makeSample(m.n); await finishReply(reply, NAME, t1);
     } else if (m.type === "sampleCsv") reply({ type: "csv", text: sampleCsv(m.n || 25000) });
     else if (m.type === "view") reply({ type: "view", data: P ? viewPoints(m.box, m.limit || 40000) : null });
     else if (m.type === "inside") reply({ type: "inside", data: P ? await done(insideSum(m.geoms, m.km || 0), true) : null });
+    else if (m.type === "report") reply({ type: "report", data: P ? await report(m.groups || [], m.top || 3) : [] });
+    else if (m.type === "export") { var ex = await exportCsv(m.groups || [], m.cap || 1000000); reply({ type: "export", blob: ex.blob, rows: ex.rows, truncated: ex.truncated }); }
     else if (m.type === "groups") reply({ type: "groups", data: (m.groups || []).map(function (g) { var s = insideSum(g.geoms, g.km || 0); return { key: g.key, label: g.label, n: s.n, tiv: s.bldg + s.cont + s.bi }; }) });
     else if (m.type === "rec") reply({ type: "rec", data: P ? await rec(m.i) : null });
     else if (m.type === "clear") { P = null; SRC = null; FILE = null; reply({ type: "cleared" }); }

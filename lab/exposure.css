@@ -51,3 +51,34 @@ body.lab .wide.labgo{display:none}
 .xsample .btnrow{margin-top:4px}
 .xsample .chip{min-height:34px;padding:6px 12px;font-size:13px}
 .xsample .insel{margin-left:0;padding:6px 8px;font-size:13px}
+.xreportbtn{margin:4px 0 10px;background:var(--hot2);color:var(--onhot);border-color:transparent}
+.xreportbtn:hover{background:var(--hot)}
+.xreport h2{font-size:20px;margin:26px 0 8px}
+.xreport h2 .muted{font:400 13px Inter,sans-serif}
+.xrtools{margin:6px 0 10px}.xrtools .chip{min-height:34px;padding:5px 12px;font-size:13px}
+.xrset{flex-direction:row;flex-wrap:wrap;gap:8px 20px}
+.xgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:10px}
+.xgrid h4{margin:0 0 4px;font:600 12px Inter,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.xrsec{margin:18px 0 6px;font:600 14px Outfit,Inter,sans-serif}
+.xrt td i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}
+.xrt tr.xrrow{cursor:pointer}.xrt tr.xrrow:hover td{background:rgba(255,255,255,.04)}
+.xrt td{white-space:normal}
+.xrt tr.xrdet td{font-size:12px;color:var(--mute);background:rgba(255,255,255,.03)}
+.xrt tr.xrdet a{color:var(--sky)}
+.xrmore{display:none}
+.xrall{margin-top:6px;min-height:30px;padding:4px 10px;font-size:12px}
+.xrmiss{margin:12px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:13px}
+.xrmiss ul{margin:6px 0 0;padding-left:18px}.xrmiss li{margin:4px 0}
+.xrmiss .chip{min-height:26px;padding:2px 10px;font-size:12px;margin-left:6px}
+.xrfoot{margin-top:24px}
+@media print{
+  body{display:block;background:#fff;color:#111;overflow:visible}
+  .top,.stage,.foot,.pop,.tour,.xdropcover{display:none!important}
+  .sheet{position:static;background:none;padding:0;display:block}
+  .sheetbox{max-height:none;overflow:visible;box-shadow:none;border:0;background:#fff;color:#111;width:100%;padding:0}
+  .sheetbox .close,.xrtools,.xrset,.xrall,[data-xload]{display:none!important}
+  .xrmore,.xrdet{display:table-row!important}
+  .muted,.xrt th{color:#555!important}
+  .stat,.xrmiss{border:1px solid #ccc;background:#fff}
+  a{color:#6234aa}
+}

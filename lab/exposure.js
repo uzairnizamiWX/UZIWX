@@ -111,6 +111,7 @@
   function renderSummary() {
     var s = X.summary;
     $("xSum").innerHTML = "<div class='xfile'><b title='" + esc(s.file) + "'>" + esc(s.file) + "</b>" + (s.kind === "sample" ? "" : "<button type='button' class='chip' id='xCols'>Columns</button>") + "<button type='button' class='chip' id='xClear'>Clear</button></div>" +
+      "<button type='button' class='wide xreportbtn' id='xReport'>Open the exposure report</button>" +
       "<div class='statgrid xstats'><div class='stat'><b>" + int(s.n) + "</b><span>locations</span></div><div class='stat'><b>" + money(s.tiv) + "</b><span>total TIV</span></div><div class='stat'><b>" + money(s.n ? s.tiv / s.n : 0) + "</b><span>average</span></div></div>" +
       "<p class='muted small'>Loaded in " + (s.seconds < 1 ? "under a second" : s.seconds.toFixed(1) + " s") + (s.kind === "parquet" ? " from Parquet; names and addresses are read from the file when you open a location" : "") + ".</p>" +
       (s.skipped ? "<p class='muted small'>" + int(s.skipped) + " rows skipped (no usable latitude and longitude).</p>" : "") +
@@ -125,6 +126,7 @@
     $("xSum").hidden = false; $("xDrop").hidden = true; document.querySelector(".xsample").hidden = true;
     if ($("xCols")) $("xCols").addEventListener("click", function () { showMapping(X.mapping || {}); });
     $("xClear").addEventListener("click", clearAll);
+    $("xReport").addEventListener("click", function () { openReport(); });
     $("xColour").addEventListener("change", function () { X.colour = this.value; A.savePref("x.colour", X.colour); paint(); renderLegend(); });
     $("xKm").addEventListener("change", function () { X.km = +this.value; A.savePref("x.km", X.km); updateGroups(); });
     $("xShow").addEventListener("change", function () { X.show = this.checked; X.mode = ""; refreshView(true); });
@@ -320,6 +322,161 @@
     A.flyBox(A.bboxOf(g.geoms.map(function (x) { return { geometry: x }; })), 8);
   });
   A.dataHooks.push(function (id) { if (X.loaded && /^(nws_alerts|eccc_alerts|spc|lsr|hist_fire|ca_fire)$/.test(id)) updateGroups(); });
+
+
+  // ---------- exposure report: portfolio, current hazards and history; view, print or download ----------
+  X.hurKm = A.readPref("x.hurKm", 100);
+  var LVL_EU = ["", "", "Yellow: be aware", "Orange: be prepared", "Red: take action"], LVL_JP = ["", "Advisory", "Warning", "Emergency warning"];
+  var SPC_N = { MRGL: "Marginal risk or higher", SLGT: "Slight risk or higher", ENH: "Enhanced risk or higher", MDT: "Moderate risk or higher", HIGH: "High risk" };
+  var DEF = A.DEF;
+  function feats(id) { return (state.data[id] && state.data[id].features) || []; }
+  function isLoaded(id) { return !!(DEF[id] && DEF[id]._on && state.data[id] && state.data[id].features); }
+  function byKey(out, id, keyFn, labelFn, section, filt, km, col) {
+    var g = {};
+    feats(id).forEach(function (f) { if (!f.geometry || (filt && !filt(f.properties || {}))) return; var k = keyFn(f.properties || {}); if (k == null || k === "") return; (g[k] = g[k] || { geoms: [], col: (f.properties || {})._col || col }).geoms.push(f.geometry); });
+    Object.keys(g).forEach(function (k) { out.push({ key: id + ":" + k, section: section, hazard: labelFn(k), geoms: g[k].geoms, km: km || 0, col: g[k].col }); });
+  }
+  function dayOf(t) { return new Date(+t - 12 * 3600e3).toISOString().slice(0, 10); }
+  function currentGroups() {
+    var G = [], miss = [], km = +X.km;
+    byKey(G, "nws_alerts", function (p) { return p.event; }, function (k) { return k; }, "US alerts (NWS)", function (p) { return /Warning|Watch|Advisory|Statement/.test(p.event || ""); });
+    byKey(G, "eccc_alerts", function (p) { return p._name; }, function (k) { return k; }, "Canada alerts (ECCC)");
+    byKey(G, "spc", function (p) { return p.LABEL; }, function (k) { return SPC_N[k] || k; }, "SPC day 1 convective outlook", function (p) { return p.LABEL !== "TSTM"; });
+    if (isLoaded("warn_eu")) byKey(G, "warn_eu", function (p) { return p._lvl; }, function (k) { return LVL_EU[k] || "Level " + k; }, "Europe warnings (MeteoAlarm)", function (p) { return p._lvl >= 2; }, 0, "#ff9a1f"); else miss.push(["warn_eu", "Europe warnings (MeteoAlarm)"]);
+    if (isLoaded("warn_jp")) byKey(G, "warn_jp", function (p) { return p._lvl; }, function (k) { return LVL_JP[k] || "Level " + k; }, "Japan warnings (JMA)", function (p) { return p._lvl >= 1; }, 0, "#ff2a1a"); else miss.push(["warn_jp", "Japan warnings (JMA)"]);
+    var gd = isLoaded("gdacs") ? feats("gdacs") : (X.gdNow || state.gdNow || []);
+    if (gd.length) gd.forEach(function (f, i) { var p = f.properties || {}; G.push({ key: "gdacs:" + i, section: "Disaster alerts worldwide (GDACS)", hazard: (p.alertlevel || "") + " alert", event: p.name || p.eventtype, geoms: [f.geometry], km: 100, col: { Red: "#ff4d4d", Orange: "#ff9d2e" }[p.alertlevel] || "#3ddc84" }); });
+    else miss.push(["gdacs", "Disaster alerts worldwide (GDACS)"]);
+    feats("quakes").forEach(function (f, i) { var p = f.properties || {}; if (p.mag >= 5) G.push({ key: "quake:" + i, section: "Earthquakes, last 24 h (USGS)", hazard: "M" + p.mag.toFixed(1) + " earthquake", event: p.place, geoms: [f.geometry], km: 50, col: "#ff7a1a" }); });
+    var tc = {}; feats("tc").forEach(function (f) { var p = f.properties || {}; if (f.geometry && f.geometry.type === "LineString" && p.kind === "det") { var k = p.storm + (p.name ? " " + p.name : ""); (tc[k] = tc[k] || []).push(f.geometry); } });
+    Object.keys(tc).forEach(function (k) { G.push({ key: "tc:" + k, section: "Tropical cyclones (model forecast tracks)", hazard: "Within " + X.hurKm + " km of the forecast tracks", event: k, geoms: tc[k], km: +X.hurKm, col: "#ff6060" }); });
+    if (isLoaded("lsr")) byKey(G, "lsr", function (p) { return p.k; }, function (k) { return { T: "Tornado reports", H: "Hail reports", W: "Thunderstorm wind reports", O: "Other reports" }[k] + " (within " + km + " km)"; }, "Storm reports (NWS, shown period)", null, km, "#3ccf8e");
+    else miss.push(["lsr", "Storm reports, last 24 hours (NWS)"]);
+    if (state.fire && state.fire.year === "current" && isLoaded("hist_fire")) feats("hist_fire").forEach(function (f, i) { G.push({ key: "fire:" + i, section: "Wildfires burning now", hazard: "Inside the perimeter", event: (f.properties || {}).name || "US fire", geoms: [f.geometry], col: "#ff5a1f" }); });
+    else miss.push(["hist_fire", "US wildfire perimeters, current"]);
+    if (state.fire && state.fire.year === "current" && isLoaded("ca_fire")) { var pp = feats("ca_fire").filter(function (f) { return (f.properties || {})._k === "perim"; }); if (pp.length) G.push({ key: "cafire", section: "Wildfires burning now", hazard: "Inside a Canadian perimeter estimate", event: "Canada", geoms: pp.map(function (f) { return f.geometry; }), col: "#ff7a1a" }); }
+    return { groups: G, missing: miss };
+  }
+  function historyGroups() {
+    var G = [], miss = [], km = +X.km;
+    if (isLoaded("hist_spc")) {
+      var spc = feats("hist_spc"), tor = [], hail1 = [], hail2 = [], wind = [], days = {};
+      spc.forEach(function (f) { var p = f.properties || {}; if (p.k === "torn") tor.push(f.geometry); else if (p.k === "hail") { if (p.mag >= 1) hail1.push(f.geometry); if (p.mag >= 2) hail2.push(f.geometry); } else if (p.k === "wind" && p.mag >= 65) wind.push(f.geometry); if (p.t) { var d = dayOf(p.t); (days[d] = days[d] || []).push(f); } });
+      var S = "Storm reports (SPC), " + (state.lstat.hist_spc && state.lstat.hist_spc.txt ? state.lstat.hist_spc.txt.split(":")[0] : "loaded period");
+      if (tor.length) G.push({ key: "spc:t", section: S, hazard: "Within 1.5 km of a tornado track", geoms: tor, km: 1.5, col: "#ef4444" });
+      if (hail1.length) G.push({ key: "spc:h1", section: S, hazard: "Within " + km + " km of 1 in+ hail", geoms: hail1, km: km, col: "#3ccf8e" });
+      if (hail2.length) G.push({ key: "spc:h2", section: S, hazard: "Within " + km + " km of 2 in+ hail", geoms: hail2, km: km, col: "#16a34a" });
+      if (wind.length) G.push({ key: "spc:w", section: S, hazard: "Within " + km + " km of 65 kt+ wind", geoms: wind, km: km, col: "#5aa9ff" });
+      Object.keys(days).forEach(function (d) { var fs = days[d]; if (fs.length < 5) return; G.push({ key: "spcd:" + d, section: S + ": by day", hazard: "Reports on " + d + " (within " + km + " km; tornado tracks 1.5 km)", event: d, geoms: fs.map(function (f) { return f.geometry; }), km: km, col: "#a3a3ff" }); });
+    } else miss.push(["hist_spc", "Storm reports since 1950 (SPC): uses the year and month set in History"]);
+    if (isLoaded("hist_hur")) feats("hist_hur").forEach(function (f, i) { var p = f.properties || {}; G.push({ key: "hur:" + (p.id || i), section: "Hurricane tracks (HURDAT2, History filters)", hazard: "Within " + X.hurKm + " km of the track", event: (p.name || "Unnamed") + " " + p.year + (p.cat >= 1 ? " (peak Cat " + p.cat + ")" : ""), geoms: [f.geometry], km: +X.hurKm, col: "#ffc140" }); });
+    else miss.push(["hist_hur", "Hurricane tracks since 1851 (HURDAT2): uses the filters set in History"]);
+    if (isLoaded("hist_fire") && state.fire.year !== "current") feats("hist_fire").forEach(function (f, i) { var p = f.properties || {}; G.push({ key: "hfire:" + i, section: "US wildfire perimeters, " + state.fire.year, hazard: "Inside the perimeter", event: p.name || "Fire", geoms: [f.geometry], col: "#ff5a1f" }); });
+    else if (!isLoaded("hist_fire")) miss.push(["hist_fire", "US wildfire perimeters by year: uses the year set in History"]);
+    if (isLoaded("ca_fire") && state.fire.year !== "current") { var b = feats("ca_fire").filter(function (f) { return (f.properties || {})._k === "burn"; }); if (b.length) G.push({ key: "caburn", section: "Canada burned areas, " + state.fire.year, hazard: "Inside a burned area", event: "Canada", geoms: b.map(function (f) { return f.geometry; }), col: "#ff7a1a" }); }
+    if (isLoaded("hist_dat")) { var dl = feats("hist_dat").filter(function (f) { return /Line/.test(f.geometry && f.geometry.type); }), dp = feats("hist_dat").filter(function (f) { return /Polygon/.test(f.geometry && f.geometry.type); });
+      if (dl.length) G.push({ key: "dat:l", section: "Surveyed tornado paths (NWS)", hazard: "Within 1.5 km of a surveyed path", geoms: dl.map(function (f) { return f.geometry; }), km: 1.5, col: "#e60000" });
+      if (dp.length) G.push({ key: "dat:p", section: "Surveyed tornado paths (NWS)", hazard: "Inside a damage swath", geoms: dp.map(function (f) { return f.geometry; }), col: "#a80084" }); }
+    else miss.push(["hist_dat", "Surveyed tornado paths (NWS): uses the period set in History"]);
+    if (isLoaded("hist_gdacs")) feats("hist_gdacs").forEach(function (f, i) { var p = f.properties || {}; G.push({ key: "gdh:" + i, section: "Disasters by year (GDACS)", hazard: (p.alertlevel || "") + " " + ({ EQ: "earthquake", TC: "cyclone", FL: "flood", VO: "volcano", DR: "drought", WF: "wildfire" }[p.eventtype] || "event") + " (within 100 km)", event: p.name, geoms: [f.geometry], km: 100, col: "#ff9d2e" }); });
+    else miss.push(["hist_gdacs", "Disasters by year worldwide (GDACS): uses the year set in History"]);
+    return { groups: G, missing: miss };
+  }
+  var REP = { cur: null, hist: null, busy: false };
+  function tableHTML(sec, rows, groups, which) {
+    var tot = X.summary.tiv, gk = {}; groups.forEach(function (g) { gk[g.key] = g; });
+    var bySec = {}; rows.forEach(function (r) { if (r.n > 0) (bySec[gk[r.key].section] = bySec[gk[r.key].section] || []).push(r); });
+    var names = Object.keys(bySec).sort(function (a, b) { var s = function (x) { return bySec[x].reduce(function (m, r) { return Math.max(m, r.tiv); }, 0); }; return s(b) - s(a); });
+    if (!names.length) return "<p class='muted'>None of your locations falls inside any " + (which === "cur" ? "current warning, outlook, alert or loaded report" : "loaded historical event") + ".</p>";
+    return names.map(function (nm) {
+      var list = bySec[nm].sort(function (a, b) { return b.tiv - a.tiv; }), many = list.length > 15;
+      return "<h4 class='xrsec'>" + esc(nm) + "</h4><table class='tbl xrt'><thead><tr><th>Hazard</th><th>Locations</th><th>TIV</th><th>Share</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
+        list.map(function (r, k) {
+          var g = gk[r.key];
+          return "<tr class='xrrow" + (many && k >= 15 ? " xrmore" : "") + "' data-k='" + esc(r.key) + "'><td><i style='background:" + esc(g.col || "#8a7fa6") + "'></i>" + esc(g.event ? g.event + ": " : "") + esc(g.hazard) + "</td><td>" + int(r.n) + "</td><td><b>" + money(r.tiv) + "</b></td><td>" + pct(r.tiv, tot) + "</td><td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td></tr>" +
+            "<tr class='xrdet" + (many && k >= 15 ? " xrmore" : "") + "' hidden><td colspan='5'>" + (r.cons.length ? "Construction: " + r.cons.map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "<br>" : "") + (r.occ.length ? "Occupancy: " + r.occ.map(function (c) { return esc(c[0]) + " " + money(c[1]); }).join(" · ") + "<br>" : "") +
+            "Largest: " + r.top.map(function (t) { return "<a href='#' data-fly='" + t.lon + "," + t.lat + "'>" + esc(t.name || t.id) + "</a> " + money(t.tiv); }).join(" · ") + "</td></tr>";
+        }).join("") + "</tbody></table>" + (many ? "<button type='button' class='chip xrall'>Show all " + list.length + "</button>" : "");
+    }).join("");
+  }
+  function missingHTML(miss) {
+    if (!miss.length) return "";
+    return "<div class='xrmiss'><b>Not loaded yet</b> <span class='muted'>Turn these on to include them (they use the settings in their menus):</span><ul>" + miss.map(function (m) { return "<li>" + esc(m[1]) + " <button type='button' class='chip' data-xload='" + m[0] + "'>Load</button></li>"; }).join("") + "</ul></div>";
+  }
+  function bandList(list, tot) { return "<ul class='xlist'>" + list.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + money(r[1]) + "</b><em>" + pct(r[1], tot) + "</em></li>"; }).join("") + "</ul>"; }
+  A.SHEETS.xreport = function () {
+    var s = X.summary;
+    return "<div class='xreport' id='xrep'><h1 id='sheetTitle'>Exposure report</h1><p class='lede'>" + esc(s.file) + " · generated " + esc(new Date().toLocaleString()) + "</p>" +
+      "<div class='btnrow xrtools'><button type='button' class='presetbtn' data-xdl='summary'>Download summary (CSV)</button><button type='button' class='chip' data-xdl='cur'>Locations under current hazards (CSV)</button>" +
+      "<button type='button' class='chip' data-xdl='hist'>Locations hit historically (CSV)</button><button type='button' class='chip' data-xdl='html'>Save report (HTML)</button><button type='button' class='chip' data-xdl='print'>Print or save as PDF</button></div>" +
+      "<div class='cmpctl xrset'><label>Point events (storm reports, hail, wind, fires) <select class='insel' id='xrKm'>" + [5, 15, 25, 50, 100].map(function (k) { return "<option" + (+X.km === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label>" +
+      "<label>Hurricane and cyclone tracks <select class='insel' id='xrHur'>" + [50, 100, 150, 200].map(function (k) { return "<option" + (+X.hurKm === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label></div>" +
+      "<h2>Portfolio</h2><div class='statgrid xstats'><div class='stat'><b>" + int(s.n) + "</b><span>locations</span></div><div class='stat'><b>" + money(s.tiv) + "</b><span>total TIV</span></div><div class='stat'><b>" + money(s.n ? s.tiv / s.n : 0) + "</b><span>average</span></div></div>" +
+      (s.splitKnown ? splitBar(s) : "") +
+      "<div class='xgrid'>" + [["Construction", s.cons], ["Occupancy", s.occ], s.ctry.length > 1 ? ["Country", s.ctry] : null, s.yearBands && s.yearBands.length ? ["Year built", s.yearBands] : null, s.storyBands && s.storyBands.length ? ["Stories", s.storyBands] : null]
+        .filter(Boolean).map(function (x) { return "<div><h4>" + x[0] + "</h4>" + bandList(x[1], s.tiv) + "</div>"; }).join("") + "</div>" +
+      "<h2>Under current hazards <span class='muted'>(live feeds, as of " + esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ")</span></h2><div id='xrCur'><p class='muted'>Working out…</p></div>" +
+      "<h2>Historical hazards</h2><p class='muted small'>Events from the history layers that are loaded, with the years and filters set in the History menu. Change them there and the report updates.</p><div id='xrHist'><p class='muted'>Working out…</p></div>" +
+      "<p class='muted small xrfoot'>Atmorisk by UziWX lab. Exposure is counted where a location falls inside a hazard shape, or within the stated distance of a point or track. Live feeds are NWS, ECCC, SPC, MeteoAlarm, JMA, GDACS, USGS and model forecast tracks; history is SPC, HURDAT2, NIFC, CWFIS/NBAC, NWS DAT and GDACS. Not an official forecast or a loss estimate." +
+      (s.kind === "sample" ? " The portfolio is synthetic: every location and value is invented." : "") + "</p></div>";
+  };
+  function openReport() {
+    if (!X.loaded) return;
+    A.closePop(); A.openSheet("xreport"); runReport();
+  }
+  var repT = null;
+  function runReport() {
+    clearTimeout(repT);
+    repT = setTimeout(function () {
+      if (!$("xrep")) return;
+      ["cur", "hist"].forEach(function (which) {
+        var b = which === "cur" ? currentGroups() : historyGroups(), el = $(which === "cur" ? "xrCur" : "xrHist");
+        REP[which] = { groups: b.groups, rows: null };
+        if (!b.groups.length) { el.innerHTML = "<p class='muted'>" + (which === "cur" ? "No live hazards loaded right now." : "No history layers loaded.") + "</p>" + missingHTML(b.missing); return; }
+        ask({ type: "report", groups: b.groups.map(function (g) { return { key: g.key, geoms: g.geoms, km: g.km }; }), top: 3 }).then(function (r) {
+          if (!$("xrep")) return;
+          REP[which].rows = r.data; el.innerHTML = tableHTML(which, r.data, b.groups, which) + missingHTML(b.missing);
+        }).catch(function (e) { el.innerHTML = "<p class='err'>" + esc(e.message) + "</p>"; });
+      });
+    }, 150);
+  }
+  A.dataHooks.push(function () { if ($("xrep")) runReport(); });
+  document.addEventListener("change", function (e) {
+    if (e.target.id === "xrKm") { X.km = +e.target.value; A.savePref("x.km", X.km); if ($("xKm")) $("xKm").value = X.km; runReport(); updateGroups(); }
+    else if (e.target.id === "xrHur") { X.hurKm = +e.target.value; A.savePref("x.hurKm", X.hurKm); runReport(); }
+  });
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    var row = t.closest && t.closest("tr.xrrow"); if (row && !t.closest("a")) { var d = row.nextElementSibling; if (d) d.hidden = !d.hidden; return; }
+    var fly = t.closest && t.closest("a[data-fly]"); if (fly) { e.preventDefault(); var c = fly.getAttribute("data-fly").split(","); A.closeSheet(); map.flyTo({ center: [+c[0], +c[1]], zoom: 13 }); return; }
+    var all = t.closest && t.closest(".xrall"); if (all) { all.previousElementSibling.querySelectorAll(".xrmore").forEach(function (r) { r.classList.remove("xrmore"); }); all.remove(); return; }
+    var ld = t.closest && t.closest("[data-xload]"); if (ld) { ld.textContent = "Loading…"; ld.disabled = true; A.turnOn([ld.getAttribute("data-xload")]); return; }
+    var dl = t.closest && t.closest("[data-xdl]"); if (dl) download(dl.getAttribute("data-xdl"), dl);
+  });
+  function save(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
+  function slug() { var f = X.summary.kind === "sample" ? "atmorisk-sample-" + X.summary.n : (X.summary.file || "portfolio").replace(/\.[a-z]+$/i, ""); return f.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60).toLowerCase() + "-exposure-" + new Date().toISOString().slice(0, 10); }
+  function download(kind, btn) {
+    var q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    if (kind === "print") { window.print(); return; }
+    if (kind === "summary") {
+      var lines = ["Section,Hazard,Event,Locations,TIV,BuildingTIV,ContentsTIV,BITIV,ShareOfPortfolio"];
+      ["cur", "hist"].forEach(function (w) { var R = REP[w]; if (!R || !R.rows) return; var gk = {}; R.groups.forEach(function (g) { gk[g.key] = g; });
+        R.rows.filter(function (r) { return r.n > 0; }).sort(function (a, b) { return b.tiv - a.tiv; }).forEach(function (r) { var g = gk[r.key]; lines.push([(w === "cur" ? "Current: " : "Historical: ") + g.section, g.hazard, g.event || "", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); }); });
+      var S0 = X.summary; lines.splice(1, 0, ["Portfolio: " + S0.file + " (generated " + new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC)", "All locations", "", S0.n, Math.round(S0.tiv), Math.round(S0.bldg), Math.round(S0.cont), Math.round(S0.bi), "1"].map(q).join(","));
+      save(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), slug() + "-summary.csv"); return;
+    }
+    if (kind === "html") {
+      var css = "body{font:14px/1.5 Inter,Arial,sans-serif;color:#1d1730;max-width:1000px;margin:24px auto;padding:0 20px}h1{font-size:26px}h2{font-size:19px;margin-top:28px}h4{margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:5px 7px;border-bottom:1px solid #ddd}th{color:#666;font-weight:500}td i,.xkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}.muted{color:#666}.small{font-size:12px}.xstats{display:flex;gap:10px}.stat{border:1px solid #ddd;border-radius:8px;padding:8px 14px}.stat b{display:block;font-size:18px}.xbar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:8px 0}.xbar i{display:block}.xgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.xlist{list-style:none;padding:0;margin:0;font-size:12.5px}.xlist li{display:grid;grid-template-columns:1fr auto;border-top:1px solid #eee;padding:3px 0}.xlist em{grid-column:1/-1;font-style:normal;color:#888;font-size:11px}.xrtools,.xrset,.xrmiss button,.xrall{display:none}.xrdet[hidden]{display:table-row}.xrmore{display:table-row}a{color:#6234aa}";
+      var body = $("xrep").cloneNode(true); body.querySelectorAll(".xrtools,.xrset,.xrall,[data-xload]").forEach(function (n) { n.remove(); }); body.querySelectorAll("[hidden]").forEach(function (n) { n.removeAttribute("hidden"); });
+      save(new Blob(["<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Exposure report: " + esc(X.summary.file) + "</title><style>" + css + "</style></head><body>" + body.innerHTML + "</body></html>"], { type: "text/html" }), slug() + "-report.html"); return;
+    }
+    var R = REP[kind]; if (!R || !R.groups.length) { btn.textContent = "Nothing to export yet"; return; }
+    var label = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+    ask({ type: "export", cap: 1000000, groups: R.groups.map(function (g) { return { key: g.key, geoms: g.geoms, km: g.km, section: (kind === "cur" ? "Current: " : "Historical: ") + g.section, hazard: g.hazard, event: g.event || "" }; }) }).then(function (r) {
+      save(r.blob, slug() + (kind === "cur" ? "-current-hazards.csv" : "-historical-hits.csv"));
+      btn.textContent = int(r.rows) + " rows saved" + (r.truncated ? " (first 1,000,000)" : ""); btn.disabled = false; setTimeout(function () { btn.textContent = label; }, 4000);
+    }).catch(function (e) { btn.textContent = "Failed: " + e.message; btn.disabled = false; });
+  }
 
   // ---------- synthetic global sample (made in the worker; every value is invented) ----------
   function openSample(n) {
