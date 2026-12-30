@@ -11,9 +11,12 @@ fc = {"type": "FeatureCollection", "features": [f(1, "COM", "COM1", "M", 1, 1985
   f(3, "IND", "IND2", "S", 1, 2005, 3000000, 2000000), f(4, "COM", "COM6", "C", 8, 1970, 50000000, 30000000)]}
 open(sys.argv[1] + "/structures", "w").write(json.dumps(fc))
 PY
-python3 -m http.server 0 --directory "$T" > "$T/log" 2>&1 & SRV=$!
-for _ in $(seq 50); do PORT=$(grep -o 'port [0-9]*' "$T/log" | grep -o '[0-9]*' || true); [ -n "$PORT" ] && break; sleep 0.1; done
-python3 scripts/exposure/nsi_to_oed.py --fips 48113 --damcat COM,IND --out "$T/out.csv" --url "http://localhost:$PORT/structures"
+# Pick a free port here (reading it from the server's output is unreliable when output is buffered),
+# then wait until the server answers.
+PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$T" > "$T/log" 2>&1 & SRV=$!
+for _ in $(seq 100); do python3 -c "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:$PORT/structures', timeout=1)" 2>/dev/null && break; sleep 0.1; done
+python3 scripts/exposure/nsi_to_oed.py --fips 48113 --damcat COM,IND --out "$T/out.csv" --url "http://127.0.0.1:$PORT/structures"
 python3 - "$T/out.csv" <<'PY'
 import csv, sys
 r = list(csv.DictReader(open(sys.argv[1])))
@@ -26,5 +29,5 @@ assert h["1003"]["ConstructionCode"] == "Steel" and h["1003"]["Latitude"] == "32
 assert "1002" not in h, "residential should be filtered out"
 print("NSI converter test passed:", len(r), "rows")
 PY
-python3 scripts/exposure/nsi_to_oed.py --fips 48113 --damcat COM --out "$T/out.parquet" --url "http://localhost:$PORT/structures"
+python3 scripts/exposure/nsi_to_oed.py --fips 48113 --damcat COM --out "$T/out.parquet" --url "http://127.0.0.1:$PORT/structures"
 python3 -c "import pyarrow.parquet as pq,sys; t=pq.read_table(sys.argv[1]); assert t.num_rows==2 and t.column_names[1]=='LocName', t; print('NSI parquet output ok')" "$T/out.parquet"
