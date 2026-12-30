@@ -8,7 +8,7 @@ on:
     - cron: "40 17 * * *"   # 12z run
   workflow_dispatch:
     inputs:
-      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape" }
+      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10" }
       max_hour: { description: "Forecast length in hours (frames every 3 h from 0). 168 = 7 days", default: "168" }
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency: { group: models-gfs, cancel-in-progress: false }
 jobs:
   gfs:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -28,7 +28,7 @@ jobs:
       - run: pip install -q eccodes numpy pillow boto3
       - name: Process GFS
         run: |
-          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape' }}"
+          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10' }}"
           MAXH="${{ github.event.inputs.max_hour || '168' }}"
           if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
           echo "Output: $OUT"
