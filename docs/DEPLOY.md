@@ -1,4 +1,4 @@
-# Deploying UziWx (hybrid: public map, invite-only lab)
+# Deploying Atmorisk by UziWX (hybrid: public map, invite-only lab)
 
 Target setup: code on GitHub, site on Cloudflare Pages, model data on Cloudflare R2, invite-only tools behind Cloudflare Access. All on free plans.
 
@@ -35,14 +35,21 @@ Scaling: the public part has no user limit (static files on Cloudflare's network
 4. If you added a domain, attach it under the project's Custom domains tab.
 5. The GitHub Pages workflow (`deploy.yml`) can stay as a fallback mirror or be disabled.
 
-### 4. Cloudflare Access for the lab
-1. Zero Trust > choose the Free plan.
-2. Settings > Authentication > add "One-time PIN". Also add Google or GitHub sign-in as a backup, since PIN emails are occasionally delayed or filtered.
-3. Access > Applications > Add > Self-hosted.
-   - Domain: `<your-site>/lab` (this also covers `/lab/data/`).
-   - Policy: Allow, Include, Emails: the addresses you approve.
-4. To approve someone: add their email to the policy. To remove: delete it. Changes apply within a minute.
-5. Request flow for now: a "Request access" link that opens an email to you. Optional later: a short form protected by Cloudflare Turnstile.
+### 4. Cloudflare Access for the lab (v0.6, about 10 minutes)
+The lab (`/lab/`, the exposure overlay) is served by the Worker only to requests that came through Cloudflare Access. Until the steps below are done, `/lab/` shows an "invite only" page to everyone, you included. That is intended: it fails closed.
+
+1. Cloudflare dashboard > Zero Trust. If asked, pick a team name and the Free plan (up to 50 users).
+2. Settings > Authentication > Login methods: make sure "One-time PIN" is there (people type their email and get a code; no passwords). Google or GitHub sign-in can be added as a backup.
+3. Access > Applications > Add an application > Self-hosted.
+   - Name: Atmorisk lab. Session duration: 24 hours (or what you prefer).
+   - Public hostname: your workers.dev hostname (for example `uziwx.atmorisk.workers.dev`), path `lab*` so it covers `/lab`, `/lab/` and everything under it.
+   - Policy: Action Allow, Include > Emails > your own address. Add invited people's emails here later.
+   - Save.
+4. Open `/lab/` in a private window: you should get the Cloudflare sign-in, a code by email, then the lab.
+5. Turn on the full token check (recommended): in the application's overview, copy the "Application Audience (AUD) Tag". In `wrangler.jsonc`, set `"ACCESS_TEAM"` to your Zero Trust team name (the part before `.cloudflareaccess.com`) and `"ACCESS_AUD"` to that tag, and upload the file. The Worker then checks each sign-in token's signature, audience and expiry, not only that one is present.
+6. To invite someone: add their email to the policy. To remove someone: delete it. Changes apply within a minute.
+
+The lab reads location files in the visitor's browser only. Nothing is uploaded, so the gate decides who can use the tool; it does not guard stored data, because there is none.
 
 ### 5. R2 for model data (v0.3)
 No domain is needed: the Worker (`worker.mjs`) serves the bucket at your site's own address, `/data/models/...`. The site runs as a Cloudflare Worker with static assets (Workers Builds, deploy command `npx wrangler deploy`). Its settings, including the R2 binding `MODELS`, live in `wrangler.jsonc`; a deploy replaces settings made only in the dashboard, so change bindings in that file.

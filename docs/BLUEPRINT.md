@@ -79,6 +79,7 @@ User drops a location file on the map and sees live, forecast and historical haz
   - Step 2 (1M to 10M+): one-time conversion to Parquet with a provided script; queried in-browser with DuckDB-WASM; hexagon roll-up at any zoom.
 - Ties to v0.3 (forecast value and percentile per location) and v0.4 (historical hits per location).
 - Test with synthetic or public portfolios only. No employer data.
+- Status (v0.6, 2026-12-30): step 1 built in the invite-only lab (CSV, Excel, zipped point shapefiles; hexagon roll-up; inside-this-hazard popups; live TIV-under-hazards list; synthetic sample; NSI converter). Step 2 done in v0.7 (2026-12-30) with hyparquet instead of DuckDB-WASM: DuckDB-WASM's engine files are over Cloudflare's 25 MB per-file limit and would need an outside CDN and a looser security policy; hyparquet is 170 KB and streams Parquet from the file. Next: forecast value per location (v0.3 tie-in) and historical hits per location (v0.4 tie-in).
 
 ### Earlier roadmap
 
