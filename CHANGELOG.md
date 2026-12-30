@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.5: scenarios explained
+
+- Scenarios: a one-line explanation in the panel and the card, and a "How to use it" list (pick a footprint, read the first box, move it, keep the ones that matter). The same steps are in the Guide under "Scenarios in the lab: how to use".
+- Ready-made footprints: twelve past hurricanes (Andrew 1992 to Milton 2024) from the HURDAT2 tracks, counted within the hurricane-track distance.
+- Clearer labels: the first box says "Real footprint", "Where you drew it" or "Saved position"; the second says how far it moved. The card's buttons stay in view at the bottom of the card.
+
 ## 0.11.4: drawing scenario shapes
 
 - Fixed: a drawn shape could come out with no area (and so no locations) when it was finished with a double-click, because the double-click added the last corner again. Clicks within a few pixels of the last corner are now ignored, Finish stays off until there are three corners, and a shape with no area asks for more corners instead of closing.

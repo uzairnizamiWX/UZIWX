@@ -96,7 +96,7 @@ body.lab .wide.labgo{display:none}
 .xqlist li{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
 .xqlist em{font-style:normal;color:var(--mute);min-width:60px;text-align:right}
 .xuse{font-size:12px}
-.xscard{position:absolute;left:12px;bottom:150px;width:min(340px,calc(100% - 24px));max-height:calc(100% - 390px);min-height:180px;overflow:auto;z-index:40;padding:12px 14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:13px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.xscard{position:absolute;left:12px;bottom:150px;width:min(340px,calc(100% - 24px));max-height:calc(100% - 330px);min-height:180px;overflow:auto;z-index:40;padding:12px 14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:13px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .xscard header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .xscard header .muted{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .xscard header .ghost{margin-left:auto;font-size:18px;line-height:1;padding:0 4px;background:none;border:0;color:inherit;cursor:pointer}
@@ -113,3 +113,8 @@ body.lab .wide.labgo{display:none}
 .xsmove input[type=range]{width:100%;accent-color:#ff5a5f}
 @media (max-width:760px){.xscard{bottom:72px;right:8px;left:8px;width:auto}}
 @media print{.xscard{display:none}}
+
+.xhow{margin:6px 0 8px;font-size:12.5px}
+.xhow>summary{cursor:pointer;color:var(--hot);font-weight:600}
+.xhow ol{padding-left:18px;margin:6px 0}.xhow li{margin:5px 0;line-height:1.4}
+.xscard>.btnrow:last-child{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:10px 14px 12px;background:var(--glass2);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}

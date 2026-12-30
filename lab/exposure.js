@@ -564,11 +564,33 @@
   // ---------- scenarios: a past event or a drawn shape, moved anywhere ----------
   var SC = null;   // the scenario being edited: { name, geoms, km, dx, dy, base, moved }
   function scenariosHTML() {
-    return "<p class='muted small'>Take any event on the map (click it, then <b>Use as a scenario</b> in its popup), or draw your own shape. Then move it to see how much of your portfolio it would hit somewhere else.</p>" +
-      "<div class='btnrow'><button type='button' class='chip' id='xSdraw'>Draw a shape</button></div>" +
+    return "<p class='muted small'>A \u201cwhat if\u201d test: take the area an event hit, or an area you draw, count your locations and TIV inside it, then slide it somewhere else and count again. It answers questions like \u201cwhat if Ian had come ashore at Tampa instead of Fort Myers?\u201d</p>" +
+      "<details class='xhow'><summary>How to use it</summary><ol>" +
+      "<li><b>Pick a footprint</b>, one of three ways: choose a past hurricane below; or click any event on the map (a warning, a fire perimeter, a tornado path, a hurricane track in History) and choose <b>Use as a scenario</b> in its popup; or press <b>Draw a shape</b> and click the map at each corner of an area (at least three), then double-click or press Finish.</li>" +
+      "<li><b>Read the first box.</b> It counts the locations and TIV inside the footprint where it really was (or where you drew it). For a track or points, it counts within the distance shown, which you can change.</li>" +
+      "<li><b>Move it.</b> Drag the sliders up to 500 km north, south, east or west. The second box recounts at the new position, and the line under it shows the change, for example +$2.1B (+40%).</li>" +
+      "<li><b>Keep the ones that matter.</b> <b>Add to the report</b> saves that position as a row in the exposure report and its summary CSV; <b>Locations (CSV)</b> downloads every location inside it. Saved scenarios are listed below; click one to open it again.</li>" +
+      "</ol><p class='muted small'>The counts are exposure inside the footprint, not a loss estimate: the same area can do very different damage elsewhere. Moving keeps the footprint's size and shape; it does not change its strength.</p></details>" +
+      "<div class='btnrow'><select class='insel' id='xSpre' aria-label='Past hurricane'><option value=''>Start from a past hurricane…</option>" + PRESETS.map(function (p2, k) { return "<option value='" + k + "'>" + esc(p2[0]) + "</option>"; }).join("") + "</select>" +
+      "<button type='button' class='chip' id='xSdraw'>Draw a shape</button></div><p class='muted small' id='xSpreMsg'></p>" +
       (X.scenarios.length ? "<table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th></tr></thead><tbody>" + X.scenarios.map(function (c, k) { return "<tr><td><a href='#' data-scn='" + k + "'>" + esc(c.name) + "</a></td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td></tr>"; }).join("") + "</tbody></table>" : "");
   }
-  function scnDesc(c) { return c.dx || c.dy ? "moved " + (c.dy ? Math.abs(c.dy) + " km " + (c.dy > 0 ? "north" : "south") : "") + (c.dx && c.dy ? " and " : "") + (c.dx ? Math.abs(c.dx) + " km " + (c.dx > 0 ? "east" : "west") : "") : "as it happened"; }
+  // Ready-made footprints: real tracks from HURDAT2 (the History data), counted within the hurricane-track distance.
+  var PRESETS = [["Andrew, 1992 (Miami-Dade)", "ANDREW", 1992], ["Hugo, 1989 (Charleston)", "HUGO", 1989], ["Katrina, 2005 (Louisiana, Mississippi)", "KATRINA", 2005], ["Ike, 2008 (Galveston)", "IKE", 2008],
+    ["Sandy, 2012 (New Jersey, New York)", "SANDY", 2012], ["Harvey, 2017 (Houston)", "HARVEY", 2017], ["Irma, 2017 (Florida)", "IRMA", 2017], ["Michael, 2018 (Florida Panhandle)", "MICHAEL", 2018],
+    ["Ida, 2021 (Louisiana, the Northeast)", "IDA", 2021], ["Ian, 2022 (Fort Myers)", "IAN", 2022], ["Helene, 2024 (Big Bend, Appalachians)", "HELENE", 2024], ["Milton, 2024 (Siesta Key, Tampa Bay)", "MILTON", 2024]];
+  function startPreset(k) {
+    var p2 = PRESETS[k], el = $("xSpreMsg"), W = window.WXLoss; if (!p2) return;
+    if (!W) { if (el) el.textContent = "The hurricane tracks are not loaded on this page."; return; }
+    if (el) el.textContent = "Loading the track…";
+    W.tracks().then(function (d) {
+      var st2 = W.stormOf({ name: p2[1], year: p2[2] }, d);
+      if (!st2 || st2.pts.length < 2) { if (el) el.textContent = "No track for " + p2[0] + " in the history data."; return; }
+      if (el) el.textContent = "";
+      startScenario("Hurricane " + p2[0].split(",")[0] + " " + p2[2], [{ type: "LineString", coordinates: st2.pts.map(function (q) { return [q[0], q[1]]; }) }], +X.hurKm || 100, "event");
+    }).catch(function (e) { if (el) el.textContent = e.message; });
+  }
+  function scnDesc(c) { return c.dx || c.dy ? "moved " + (c.dy ? Math.abs(c.dy) + " km " + (c.dy > 0 ? "north" : "south") : "") + (c.dx && c.dy ? " and " : "") + (c.dx ? Math.abs(c.dx) + " km " + (c.dx > 0 ? "east" : "west") : "") : (c.kind === "drawn" ? "where drawn" : c.kind === "saved" ? "as saved" : "real footprint"); }
   var card = document.createElement("div"); card.className = "xscard"; card.hidden = true; document.querySelector(".stage").appendChild(card);
   function scnLayers() {
     if (!SC || !map.isStyleLoaded()) return;
@@ -581,8 +603,9 @@
     if (!map.getLayer("x_scn_c")) map.addLayer({ id: "x_scn_c", type: "circle", source: "x_scn", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": ["case", ["==", ["get", "k"], "moved"], "#ff5a5f", "#c4a3ff"] } });
   }
   function scnClearMap() { ["x_scn_f", "x_scn_l", "x_scn_c"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); }); if (map.getSource("x_scn")) map.removeSource("x_scn"); }
-  function startScenario(name, geoms, km) {
-    SC = { name: name, geoms: geoms, km: km || 0, dx: 0, dy: 0, shifted: null, base: null, moved: null };
+  // kind: "event" (a real footprint), "drawn" (a shape drawn on the map) or "saved" (a saved, already-moved scenario)
+  function startScenario(name, geoms, km, kind) {
+    SC = { name: name, geoms: geoms, km: km || 0, kind: kind || "event", dx: 0, dy: 0, shifted: null, base: null, moved: null };
     document.querySelectorAll(".maplibregl-popup").forEach(function (p) { p.remove(); });
     A.closePop(); renderCard(); runScenario(true);
     A.flyBox(A.bboxOf(geoms.map(function (g) { return { geometry: g }; })), 9);
@@ -599,9 +622,9 @@
     if (!SC) { card.hidden = true; return; }
     var c = SC, b = c.base, m = c.moved, d = b && m ? m.tiv - b.tiv : 0;
     card.innerHTML = "<header><b>Scenario</b><span class='muted'>" + esc(c.name) + "</span><button type='button' class='ghost' id='xScX' aria-label='Close the scenario'>×</button></header>" +
-      (c.km ? "<p class='muted small'>Counting locations within " + c.km + " km of the " + (/Line/.test((c.geoms[0] || {}).type) ? "track" : "points") + ".</p>" : "") +
-      "<div class='xsgrid'><div><span class='muted'>As it happened</span><b>" + (b ? money(b.tiv) : "…") + "</b><em>" + (b ? int(b.n) + " locations" : "") + "</em></div>" +
-      "<div><span class='muted'>" + esc(c.dx || c.dy ? scnDesc(c) : "Moved") + "</span><b>" + (m ? money(m.tiv) : "…") + "</b><em>" + (m ? int(m.n) + " locations" : "") + "</em></div></div>" +
+      "<p class='muted small'>Your exposure inside this footprint" + (c.km ? " (within " + c.km + " km of the " + (/Line/.test((c.geoms[0] || {}).type) ? "track" : "points") + ")" : "") + ", where it is and after you move it with the sliders below.</p>" +
+      "<div class='xsgrid'><div><span class='muted'>" + ({ event: "Real footprint", drawn: "Where you drew it", saved: "Saved position" })[c.kind || "event"] + "</span><b>" + (b ? money(b.tiv) : "…") + "</b><em>" + (b ? int(b.n) + " locations" : "") + "</em></div>" +
+      "<div><span class='muted'>" + esc(c.dx || c.dy ? scnDesc(c).replace(/^moved/, "Moved") : "Moved (use the sliders)") + "</span><b>" + (m ? money(m.tiv) : "…") + "</b><em>" + (m ? int(m.n) + " locations" : "") + "</em></div></div>" +
       (b && m && (c.dx || c.dy) ? "<p class='xsdiff " + (d >= 0 ? "up" : "down") + "'>" + (d >= 0 ? "+" : "−") + money(Math.abs(d)) + " TIV (" + (b.tiv ? (d >= 0 ? "+" : "−") + Math.round(Math.abs(d) / b.tiv * 100) + "%" : "from zero") + ")</p>" : "") +
       "<div class='xsmove'><label>North and south <input type='range' id='xSdy' min='-500' max='500' step='5' value='" + c.dy + "'><output>" + (c.dy > 0 ? c.dy + " km N" : c.dy < 0 ? -c.dy + " km S" : "0") + "</output></label>" +
       "<label>East and west <input type='range' id='xSdx' min='-500' max='500' step='5' value='" + c.dx + "'><output>" + (c.dx > 0 ? c.dx + " km E" : c.dx < 0 ? -c.dx + " km W" : "0") + "</output></label>" +
@@ -628,9 +651,12 @@
       ask({ type: "export", cap: 1000000, groups: [{ key: "scn", geoms: SC.shifted || SC.geoms, km: SC.km, section: "Scenario", hazard: SC.name, event: scnDesc(SC) }] }).then(function (r) { save(r.blob, slug() + "-scenario.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
   });
   document.addEventListener("click", function (e) {
-    var u = e.target.closest && e.target.closest("[data-xscn]"); if (u) { e.preventDefault(); var hz = X.popHz[+u.getAttribute("data-xscn")]; if (hz) startScenario(hz.name, hz.geoms, hz.km); return; }
-    var s2 = e.target.closest && e.target.closest("a[data-scn]"); if (s2) { e.preventDefault(); var c = X.scenarios[+s2.getAttribute("data-scn")]; startScenario(c.name, c.geoms, c.km); return; }
+    var u = e.target.closest && e.target.closest("[data-xscn]"); if (u) { e.preventDefault(); var hz = X.popHz[+u.getAttribute("data-xscn")]; if (hz) startScenario(hz.name, hz.geoms, hz.km, "event"); return; }
+    var s2 = e.target.closest && e.target.closest("a[data-scn]"); if (s2) { e.preventDefault(); var c = X.scenarios[+s2.getAttribute("data-scn")]; startScenario(c.name, c.geoms, c.km, "saved"); return; }
     if (e.target.id === "xSdraw") startDraw();
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.id === "xSpre" && e.target.value !== "") { startPreset(+e.target.value); e.target.value = ""; }
   });
   // Drawing: click to add corners, double-click (or Finish) to close the shape; Esc cancels.
   var DRAW = null;
@@ -671,7 +697,7 @@
     if (keep && DRAW && (DRAW.length < 3 || ringArea(DRAW) < 1e-10)) { DRAW.note = DRAW.length < 3 ? "Add at least three corners first (you have " + DRAW.length + ")." : "Those corners make a shape with no area; spread them out."; drawCard(); return; }
     var pts = DRAW; DRAW = null; map.getCanvas().style.cursor = ""; setTimeout(function () { map.doubleClickZoom.enable(); }, 300);
     ["x_draw_p", "x_draw_l", "x_draw_f"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); }); if (map.getSource("x_draw")) map.removeSource("x_draw");
-    if (keep && pts && pts.length >= 3) { X.drawN = (X.drawN || 0) + 1; startScenario("Drawn shape " + X.drawN, [{ type: "Polygon", coordinates: [pts.concat([pts[0]])] }], 0); } else card.hidden = !SC;
+    if (keep && pts && pts.length >= 3) { X.drawN = (X.drawN || 0) + 1; startScenario("Drawn shape " + X.drawN, [{ type: "Polygon", coordinates: [pts.concat([pts[0]])] }], 0, "drawn"); } else card.hidden = !SC;
     if (!keep && SC) renderCard();
   }
   card.addEventListener("click", function (e) { if (e.target.id === "xDok") endDraw(true); else if (e.target.id === "xDx") endDraw(false); else if (e.target.id === "xDundo" && DRAW) { DRAW.pop(); drawShow(); drawCard(); } });
