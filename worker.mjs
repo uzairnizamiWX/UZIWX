@@ -155,9 +155,81 @@ function gdacs(request, url, ctx) {
     (b) => /"features"/.test(b));
 }
 
+// ---------- invite-only lab (/lab/), behind Cloudflare Access ----------
+// Cloudflare Access signs in visitors before a request reaches this Worker and adds a signed token
+// (Cf-Access-Jwt-Assertion). The lab is served only when that token is present, so if the Access
+// application is ever removed or misconfigured the lab locks instead of opening. With ACCESS_TEAM and
+// ACCESS_AUD set (wrangler.jsonc vars), the token's signature, audience and expiry are checked too.
+function labPath(url) {
+  let p = url.pathname;
+  try { p = decodeURIComponent(p); } catch { /* keep raw */ }
+  p = p.toLowerCase().replace(/\/{2,}/g, "/");
+  return p === "/lab" || p.startsWith("/lab/");
+}
+const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+let jwksCache = { at: 0, keys: null, team: "" };
+async function accessKeys(team) {
+  if (jwksCache.keys && jwksCache.team === team && Date.now() - jwksCache.at < 3600e3) return jwksCache.keys;
+  const r = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
+  if (!r.ok) throw new Error("certs " + r.status);
+  jwksCache = { at: Date.now(), keys: (await r.json()).keys || [], team };
+  return jwksCache.keys;
+}
+export async function verifyAccess(token, env, now = Date.now()) {
+  if (!token) return { ok: false, why: "no Access token" };
+  if (!env.ACCESS_TEAM || !env.ACCESS_AUD) return { ok: true, why: "token present (signature check off: set ACCESS_TEAM and ACCESS_AUD)" };
+  try {
+    const [h, p, sig] = token.split(".");
+    const head = JSON.parse(new TextDecoder().decode(b64u(h))), body = JSON.parse(new TextDecoder().decode(b64u(p)));
+    if (head.alg !== "RS256") return { ok: false, why: "bad algorithm" };
+    const jwk = (await accessKeys(env.ACCESS_TEAM)).find((k) => k.kid === head.kid);
+    if (!jwk) return { ok: false, why: "unknown key" };
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(sig), new TextEncoder().encode(h + "." + p));
+    if (!good) return { ok: false, why: "bad signature" };
+    const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
+    if (!aud.includes(env.ACCESS_AUD)) return { ok: false, why: "wrong audience" };
+    if (body.exp && body.exp * 1000 < now) return { ok: false, why: "expired" };
+    if (body.iss && body.iss !== `https://${env.ACCESS_TEAM}.cloudflareaccess.com`) return { ok: false, why: "wrong issuer" };
+    return { ok: true, email: body.email || "" };
+  } catch (e) {
+    return { ok: false, why: "unreadable token" };
+  }
+}
+const PRIVATE = { "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "x-content-type-options": "nosniff" };
+function labLocked(why) {
+  return new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atmorisk lab: invite only</title><link rel="stylesheet" href="/css/styles.css"></head>
+<body style="display:grid;place-items:center;min-height:100vh;padding:24px"><main style="max-width:520px"><h1>Atmorisk lab is invite only</h1>
+<p class="muted">The lab holds the exposure overlay and other tools in testing. Access is by invitation. If you have one, open this page again and sign in with the email address you were invited with.</p>
+<p><a href="/">Back to the public map</a></p><p class="muted small">(${why.replace(/[<>&]/g, "")})</p></main></body></html>`, { status: 403, headers: { "content-type": "text/html; charset=utf-8", ...PRIVATE } });
+}
+async function lab(request, url, env) {
+  const v = await verifyAccess(request.headers.get("cf-access-jwt-assertion"), env);
+  if (!v.ok) return labLocked(v.why);
+  const p = url.pathname.toLowerCase();
+  if (p === "/lab") return Response.redirect(url.origin + "/lab/", 301);
+  if (p === "/lab/" || p === "/lab/index.html") {
+    // The lab is the public map plus the lab scripts: same page, base set to the site root.
+    const asset = await env.ASSETS.fetch(new Request(url.origin + "/index.html")), page = await asset.text();
+    const html = page
+      .replace("<head>", '<head>\n<base href="/">')
+      .replace("</head>", '<link rel="stylesheet" href="/lab/exposure.css">\n<meta name="robots" content="noindex, nofollow">\n</head>')
+      .replace("<body>", '<body class="lab">')
+      .replace("</body>", '<script src="/lab/exposure.js"></script>\n</body>');
+    const h = new Headers(asset.headers);   // keeps the site's security headers (CSP and others from _headers)
+    h.delete("content-length"); h.delete("etag"); h.set("content-type", "text/html; charset=utf-8");
+    Object.entries(PRIVATE).forEach(([k, val]) => h.set(k, val));
+    return new Response(html, { headers: h });
+  }
+  const res = await env.ASSETS.fetch(request);
+  const h = new Headers(res.headers); Object.entries(PRIVATE).forEach(([k, val]) => h.set(k, val));
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (labPath(url)) return lab(request, url, env);
     if (url.pathname.startsWith("/api/acis/")) return acis(request, url, ctx);
     if (url.pathname === "/api/era5") return era5(request, url, env);
     if (url.pathname === "/api/dat") return dat(request, url, ctx);

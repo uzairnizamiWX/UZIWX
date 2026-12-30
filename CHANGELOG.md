@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0: Parquet and 10-million-location portfolios (includes 0.6.0, which was not deployed on its own)
+
+- Parquet files in the exposure overlay, read in pieces straight from the file with hyparquet (MIT, bundled with its zstd, gzip, brotli and lz4 decoders in lab/vendor, no WebAssembly). Only the numeric and category columns are held in memory; names and addresses stay in the file and are read back when a location is opened. 1 million rows load in about 2 seconds, 10 million in about 15.
+- Built for 1 to 10 million locations: compact typed arrays (about 35 bytes a location), a spatial index sorted by 1-degree cell, single-pass sums, and map views that keep the largest values when a view holds more than 40,000 locations. A large warning polygon over 250,000 locations totals in under 0.2 s at 10 million.
+- Synthetic global sample of 25,000, 1 million, 5 million or 10 million locations around about 120 cities on every continent, made in the browser (10 million in about 9 seconds, about 0.5 GB of memory), with names, accounts, addresses, construction, occupancy, stories, year built and values, plus a CSV download of the first 25,000 rows.
+- Location name (LocName) joins the format: recognised in files, shown in hover, popups and the largest-locations lists. Country (CountryCode) is read too, with a by-country breakdown.
+- scripts/exposure/to_parquet.py converts CSV or Excel to Parquet; Actions > sample-portfolio builds a synthetic Parquet file of 100,000 to 10 million rows; Actions > nsi-exposure now writes Parquet (or CSV) with a LocName column.
+- Legend: a minimize button, remembered (minimized by default on phones). Map popups scroll when tall.
+
+## 0.6.0: invite-only lab with the exposure overlay (released inside 0.7.0)
+
+- Lab at /lab/, behind Cloudflare Access (one-time PIN sign-in, free for up to 50 people). The Worker serves the lab only to requests that came through Access and locks it otherwise, including if the Access application is removed or misconfigured. With ACCESS_TEAM and ACCESS_AUD set in wrangler.jsonc it also checks each sign-in token's signature, audience and expiry. Lab pages are private, uncached and kept out of search engines. Setup: docs/DEPLOY.md, step 4.
+- Exposure overlay (lab): drop a CSV/TSV, Excel (.xlsx) or zipped point shapefile on the map, or try a 25,000-location synthetic sample portfolio. Read in a Web Worker in the browser with no outside libraries and nothing uploaded. Common OED-style column names are matched by themselves; otherwise a column picker, remembered for files with the same columns.
+- Zoomed out, locations roll up into hexagons coloured by TIV; zoomed in, each location is drawn sized by TIV and coloured by TIV, construction, occupancy or year built (views with very many locations show the largest first). Hover for ID, address, the building, contents and BI split, construction, occupancy, stories and year built.
+- What's inside this hazard: clicking a US or Canada alert, SPC outlook area, fire perimeter, NWS damage swath, MeteoAlarm country or JMA area adds your locations and TIV inside it to the popup, with the split, top construction and occupancy and the largest locations. Storm reports, earthquakes, GDACS events and fire points use a distance you choose (5 to 100 km); tornado tracks 1.5 km; hurricane tracks 100 km.
+- Under hazards now: a live list of TIV under each current US and Canada alert type, SPC day 1 category, the storm reports on the map and current fire perimeters, updated as feeds refresh. Click a row to fly there.
+- Public test data: Actions > nsi-exposure builds an OED-style CSV for any state or county from the USACE National Structure Inventory (structure and contents value estimates, Hazus occupancy, construction, stories, year built; no BI), as a download from the run.
+- Public site: the Exposure menu now explains the invite-only lab and links to it.
+- Tests: Worker lab gate (no token, encoded paths, forged, expired and wrong-audience tokens), the exposure reader on real Excel, shapefile and CSV files, the NSI converter. CI now uses Node 22.
+
 ## 0.5.2: layout, phone and live overview
 
 - Brand: the UZI logo stays; its tagline now reads Atmorisk by UziWX.
