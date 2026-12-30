@@ -16,6 +16,6 @@
   ],
   // Lab sign-in check (see docs/DEPLOY.md, "Invite-only lab"). Leave empty until the Access application
   // exists; then put your Zero Trust team name and the application's AUD tag here for a full check.
-  "vars": { "ACCESS_TEAM": "", "ACCESS_AUD": "" },
+  "vars": { "atmorisk": "", "b18db277d3322c724951cc01b0cb838f30aad190b01285c28c67cbd1f83c455a": "" },
   "observability": { "enabled": true }
 }
