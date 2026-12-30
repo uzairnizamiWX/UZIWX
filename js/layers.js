@@ -72,7 +72,7 @@
       note: "Daytime only: blank at night. Use night IR after dark."
     },
     {
-      id: "rv_radar", group: "obs", name: "Radar: worldwide (RainViewer)", src: "rainviewer", on: false, opacity: 0.8, maxzoom: 7,
+      id: "rv_radar", group: "obs", name: "Radar: Worldwide (RainViewer)", src: "rainviewer", on: false, opacity: 0.8, maxzoom: 7,
       time: { kind: "past", step: 10, maxAgeH: 2 },
       url: function (t, c) {
         var R = window.WX_LAYERS.util.rv; if (!R || !R.frames.length) return null;
@@ -282,13 +282,13 @@
       time: { kind: "none" },
       url: function () { return arcgis(NWS_MS + "/tropical/rest/services/tropical/NHC_tropical_weather/MapServer"); }
     },
-    { id: "nws_alerts", group: "hazard", name: "US warning polygons (clickable)", src: "nws_alerts", on: true, opacity: 0.35, vector: true },
-    { id: "eccc_alerts", group: "hazard", name: "Canada alerts (clickable)", src: "eccc_alerts", on: true, opacity: 0.3, vector: true },
-    { id: "warn_eu", group: "hazard", name: "Europe warnings by country (MeteoAlarm, clickable)", src: "meteoalarm", on: false, opacity: 0.4, vector: true,
+    { id: "nws_alerts", group: "hazard", name: "US warning polygons", src: "nws_alerts", on: true, opacity: 0.35, vector: true },
+    { id: "eccc_alerts", group: "hazard", name: "Canada alerts", src: "eccc_alerts", on: true, opacity: 0.3, vector: true },
+    { id: "warn_eu", group: "hazard", name: "Europe warnings by country (MeteoAlarm)", src: "meteoalarm", on: false, opacity: 0.4, vector: true,
       note: "Official warnings from about 38 national weather services, coloured by each country's highest level today: yellow be aware, orange be prepared, red take action. Click a country for its warnings." },
-    { id: "warn_jp", group: "hazard", name: "Japan warnings and advisories (JMA, clickable)", src: "jma", on: false, opacity: 0.45, vector: true,
+    { id: "warn_jp", group: "hazard", name: "Japan warnings and advisories (JMA)", src: "jma", on: false, opacity: 0.45, vector: true,
       note: "Japan Meteorological Agency warnings by municipality: yellow advisory, red warning, purple emergency warning. Heavy rain, flood, wind, snow, waves, storm surge and tsunami." },
-    { id: "gdacs", group: "hazard", name: "Global disasters, last 14 days (GDACS, clickable)", src: "gdacs", on: false, opacity: 0.9, vector: true,
+    { id: "gdacs", group: "hazard", name: "Global disasters, last 14 days (GDACS)", src: "gdacs", on: false, opacity: 0.9, vector: true,
       note: "Earthquakes, tropical cyclones, floods, volcanoes, droughts and wildfires worldwide with the UN/EU alert level (green, orange, red) for likely humanitarian impact." },
     { id: "spc", group: "hazard", name: "SPC day 1 convective outlook", src: "spc_day1", on: false, opacity: 0.4, vector: true, legend: "spc" },
     {
@@ -301,7 +301,7 @@
       time: { kind: "none" }, url: function () { return arcgis(NWS_MS + "/vector/rest/services/outlooks/cpc_sea_precip_outlk/MapServer", "show:0"); },
       note: "Chances of above (green) or below (brown) normal precipitation for the coming 3-month season."
     },
-    { id: "nhc_storms", group: "hazard", name: "NHC active storms (clickable)", src: "models_tc", on: false, opacity: 0.95, vector: true,
+    { id: "nhc_storms", group: "hazard", name: "NHC active storms", src: "models_tc", on: false, opacity: 0.95, vector: true,
       note: "Current position and intensity from NHC advisories, with links to the storm page, advisory and discussion. Pair with the NHC cone layer." },
     { id: "imerg", group: "hist", name: "Precipitation normals (NASA IMERG)", src: "imerg", on: false, opacity: 0.8,
       gridded: { climo: "imerg", palette: "normal_m" }, legendTitle: "Normal precipitation", hoverLabel: "Normal",
@@ -317,7 +317,9 @@
     { id: "hist_fire", group: "hist", name: "Wildfire perimeters (US)", src: "wfigs", on: false, opacity: 0.6, vector: true,
       note: "Interagency perimeters: current fires, this year so far, or any past year (fires over 1,000 acres). The same year menu drives the Canada layer." },
     { id: "ca_fire", group: "hist", name: "Wildfires in Canada (CWFIS)", src: "cwfis", on: false, opacity: 0.65, vector: true,
-      note: "Current: active fires from the provinces and territories (sized by area, coloured by stage of control) with satellite perimeter estimates. Past years: burned areas from the National Burned Area Composite, 1972 on. Uses the same year menu as the US layer." },
+      note: "Current: active fires from the provinces and territories (sized by area, coloured by stage of control) with satellite perimeter estimates. Past years: burned areas of 400 ha (about 1,000 acres) and up from the National Burned Area Composite, 1972 on, clickable. Uses the same year menu as the US layer." },
+    { id: "lsr", group: "hazard", name: "Storm reports: tornado, hail, wind (live and by day)", src: "iem_lsr", on: false, opacity: 0.9, vector: true,
+      note: "NWS local storm reports as they come in: the last 24 hours, following the timeline into the past, or any chosen day (12z to 12z, like SPC's daily pages). Hail sized by diameter, wind by speed. Preliminary until NCEI's Storm Data; for 1950 on, use Storm reports in History." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
   ];
 

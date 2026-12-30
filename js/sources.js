@@ -174,13 +174,14 @@ window.WX_SOURCES = {
       "name": "Canadian Wildland Fire Information System",
       "owner": "Natural Resources Canada, Canadian Forest Service",
       "region": "Canada",
-      "kind": "proxy",
-      "url": "api/cwfis/wfs?layer=active",
+      "kind": "arcgis",
+      "url": "https://services.arcgis.com/wjcPoefzjpzCgffS/ArcGIS/rest/services/activefires/FeatureServer/0",
+      "test_url": "https://services.arcgis.com/wjcPoefzjpzCgffS/ArcGIS/rest/services/activefires/FeatureServer/0?f=json",
       "refresh_sec": 1800,
       "license": "Open Government Licence - Canada (credit Natural Resources Canada, CWFIS)",
-      "attribution": "Canada fires: Natural Resources Canada, CWFIS",
+      "attribution": "Canada fires: Natural Resources Canada (CWFIS, NBAC), via Esri Canada",
       "docs": "https://cwfis.cfs.nrcan.gc.ca/",
-      "note": "Active fires, perimeter estimates and burned areas by year, relayed and cached by worker.mjs at /api/cwfis/.",
+      "note": "Active fires, perimeter estimates and burned areas by year (National Burned Area Composite), via Esri Canada's Living Atlas copies of the CWFIS data.",
       "phase": 1
     },
     {
@@ -425,6 +426,22 @@ window.WX_SOURCES = {
         "type": "FeatureCollection"
       },
       "cors_verified": false,
+      "phase": 1
+    },
+    {
+      "id": "iem_lsr",
+      "name": "NWS local storm reports (Iowa Environmental Mesonet)",
+      "owner": "NOAA NWS, via Iowa Environmental Mesonet",
+      "region": "US",
+      "kind": "geojson",
+      "url": "https://mesonet.agron.iastate.edu/geojson/lsr.geojson",
+      "test_url": "https://mesonet.agron.iastate.edu/geojson/lsr.geojson?hours=24",
+      "refresh_sec": 300,
+      "license": "US public domain (NWS); IEM service, please credit",
+      "attribution": "Storm reports: NWS via Iowa Environmental Mesonet",
+      "docs": "https://mesonet.agron.iastate.edu/request/gis/lsrs.phtml",
+      "note": "Hail, wind and tornado reports from NWS offices, live and archived. Preliminary.",
+      "expect": { "type": "FeatureCollection" },
       "phase": 1
     },
     {

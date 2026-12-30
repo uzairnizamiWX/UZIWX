@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UziWx: North America weather and catastrophe desk</title>
-<meta name="description" content="Interactive North American weather map: radar and satellite with a time slider, our own GFS model fields, HRRR and Canadian models, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
+<title>Atmorisk by UziWX: weather, climate and catastrophe risk map</title>
+<meta name="description" content="Atmorisk by UziWX, an interactive weather and catastrophe risk map: radar and satellite with a time slider, our own GFS model fields, HRRR and Canadian models, NWS and ECCC hazards, and a point report that ranks the forecast against 1991 to 2020 ERA5 climatology.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#07060c">
 <link rel="stylesheet" href="css/fonts.css">
@@ -26,13 +26,15 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-guide" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><path d="M12 17.2h.01"/></g></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/><path d="M2 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/></g></symbol>
+  <symbol id="i-tap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10l4.2.8a2 2 0 0 1 1.6 2.3L17 18a3 3 0 0 1-3 2.5h-2.6a3 3 0 0 1-2.4-1.2L6 15.3a1.5 1.5 0 0 1 2.3-1.9L9 14"/></g></symbol>
+  <symbol id="i-storm" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5c-4 0-7 2.4-8 5.5 2-1.6 4.4-2 6.5-1.2M12 20.5c4 0 7-2.4 8-5.5-2 1.6-4.4 2-6.5 1.2"/></g></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 </svg>
 
 <header class="top">
-  <a class="brand" href="#" aria-label="UziWx home">
-    <svg class="logo" viewBox="0 -3 120 80" width="74" height="49" role="img" aria-label="UZI"><text x="60" y="54" text-anchor="middle" font-family="Outfit, Inter, system-ui, sans-serif" font-weight="700" font-size="48" letter-spacing="1" fill="#f1edff">UZI</text><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#07060c" stroke-width="8.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 52.4,56.2 51.7,63.0" fill="none" stroke="#07060c" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="43.4,62.5 47.5,67.9 43.8,70.4 44.3,75.7" fill="none" stroke="#07060c" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#a24bff" stroke-opacity=".35" stroke-width="7.5" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 52.4,56.2 51.7,63.0" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="43.4,62.5 47.5,67.9 43.8,70.4 44.3,75.7" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#b45cff" stroke-width="3.40" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#b45cff" stroke-width="2.89" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#b45cff" stroke-width="2.38" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#fbf5ff" stroke-width="1.43" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#fbf5ff" stroke-width="1.22" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#fbf5ff" stroke-width="1.02" stroke-linejoin="miter" stroke-linecap="round"/></svg>
-    <small class="tagline">Weather and catastrophe desk</small>
+  <a class="brand" href="#" aria-label="Atmorisk by UziWX, home">
+    <svg class="mark" viewBox="22 -4 76 84" width="30" height="34" aria-hidden="true"><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#a24bff" stroke-opacity=".35" stroke-width="7.5" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 52.4,56.2 51.7,63.0" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="43.4,62.5 47.5,67.9 43.8,70.4 44.3,75.7" fill="none" stroke="#b866ff" stroke-width="1.53" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#b45cff" stroke-width="3.40" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#b45cff" stroke-width="2.89" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#b45cff" stroke-width="2.38" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="90.0,0.0 83.3,2.3 83.1,11.1 72.1,14.7 72.2,21.7 72.8,30.2" fill="none" stroke="#fbf5ff" stroke-width="1.43" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="72.8,30.2 70.3,36.6 64.0,37.1 53.0,39.8 46.0,42.1 48.6,52.4" fill="none" stroke="#fbf5ff" stroke-width="1.22" stroke-linejoin="miter" stroke-linecap="round"/><polyline points="48.6,52.4 49.0,60.4 43.4,62.5 32.8,65.8 32.0,74.0" fill="none" stroke="#fbf5ff" stroke-width="1.02" stroke-linejoin="miter" stroke-linecap="round"/></svg>
+    <span class="wm"><b>Atmorisk</b><small>by UziWX</small></span>
   </a>
   <nav class="menus" id="menus" aria-label="Layer menus">
     <button type="button" class="mbtn" data-pop="obs" aria-expanded="false"><svg><use href="#i-radar"/></svg>Radar &amp; satellite<span class="cnt" data-cnt="obs"></span></button>
@@ -44,20 +46,34 @@
     <button type="button" class="mbtn" data-sheet="guide"><svg><use href="#i-guide"/></svg>Guide</button>
   </nav>
   <div class="tools">
+    <button type="button" class="tbtn2 mlayers" data-pop="layers" aria-expanded="false" title="Layers (L)"><svg><use href="#i-model"/></svg><span>Layers</span><span class="cnt" id="mlCnt"></span></button>
     <button type="button" class="tbtn2" id="alertsBtn" data-pop="alerts" aria-expanded="false" title="Active alerts"><svg><use href="#i-bell"/></svg><span class="badge" id="alertCount">0</span></button>
-    <button type="button" class="tbtn2" id="statusBtn" data-pop="status" aria-expanded="false" title="Feed health"><span class="dot" id="statusDot"></span><span class="lbl" id="statusText">Feeds</span></button>
-    <button type="button" class="tbtn2" data-pop="mapset" aria-expanded="false" title="Map settings"><svg><use href="#i-map"/></svg></button>
+    <button type="button" class="tbtn2 stbtn" id="statusBtn" data-pop="status" aria-expanded="false" title="A layer you have on is not loading" hidden><span class="dot" id="statusDot"></span><span class="lbl" id="statusText">Feeds</span></button>
+    <button type="button" class="tbtn2 mapsetbtn" data-pop="mapset" aria-expanded="false" title="Map settings"><svg><use href="#i-map"/></svg></button>
     <button type="button" class="tbtn2" id="unitBtn" title="Switch units">°F</button>
     <button type="button" class="tbtn2" data-pop="more" aria-expanded="false" title="More"><svg><use href="#i-more"/></svg></button>
   </div>
 </header>
 
 <!-- Dropdown panels (one open at a time) -->
-<div class="pop" id="pop-obs" hidden><div class="phead"><h2>Radar &amp; satellite</h2><p>Live observations. Most layers follow the timeline back 3 hours.</p></div><div class="plist" data-group="obs"></div></div>
-<div class="pop" id="pop-model" hidden><div class="phead"><h2>Models</h2><p>Our own processing of NOAA GFS and ECMWF open data: 00z and 12z runs, 7 days ahead. Turning one on extends the timeline to 7 days. Hover the map for values.</p></div><div class="plist" data-group="model"></div></div>
-<div class="pop" id="pop-hazard" hidden><div class="phead"><h2>Hazards</h2><p>Warnings, outlooks and events. Click a shape on the map for details.</p></div><div class="plist" data-group="hazard"></div></div>
-<div class="pop" id="pop-hist" hidden><div class="phead"><h2>History</h2><p>What has happened before: storm reports since 1950, NWS-surveyed tornado paths, hurricane tracks since 1851 with ENSO phase, wildfire perimeters, precipitation normals and worldwide disasters by year. Layers overlay each other. For radar on a past date, use the clock button on the timeline.</p></div><div class="plist" data-group="hist"></div><button type="button" class="wide" data-sheet="climate">El Niño, La Niña and hurricanes: open Climate</button></div>
-<div class="pop" id="pop-exposure" hidden><div class="phead"><h2>Exposure overlay <span class="tag">soon</span></h2><p>Drop in a location file and see live, forecast and historical hazards against your TIV. The file is read in your browser and never uploaded.</p></div><button type="button" class="wide" data-sheet="exposure">What the exposure overlay will do</button></div>
+<div class="pop" id="pop-obs" hidden><div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>Radar &amp; satellite</h2><p>Live observations. Most layers follow the timeline back 3 hours.</p><input type="search" class="lsearch" data-g="obs" placeholder="Find a layer: hail, fire, GFS…" aria-label="Find a layer" autocomplete="off"><div class="lhits"></div></div><div class="plist" data-group="obs"></div></div>
+<div class="pop" id="pop-model" hidden><div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>Models</h2><p>Our own processing of NOAA GFS and ECMWF open data: 00z and 12z runs, 7 days ahead. Turning one on extends the timeline to 7 days. Hover the map for values.</p><input type="search" class="lsearch" data-g="model" placeholder="Find a layer: hail, fire, GFS…" aria-label="Find a layer" autocomplete="off"><div class="lhits"></div></div><div class="plist" data-group="model"></div></div>
+<div class="pop" id="pop-hazard" hidden><div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>Hazards</h2><p>Warnings, outlooks and events. Click a shape on the map for details.</p><input type="search" class="lsearch" data-g="hazard" placeholder="Find a layer: hail, fire, GFS…" aria-label="Find a layer" autocomplete="off"><div class="lhits"></div></div><div class="plist" data-group="hazard"></div><button type="button" class="wide" data-sheet="storms">Active storms: list, intensity and model tracks</button></div>
+<div class="pop" id="pop-hist" hidden><div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>History</h2><p>What has happened before: storm reports since 1950, NWS-surveyed tornado paths, hurricane tracks since 1851 with ENSO phase, wildfire perimeters, precipitation normals and worldwide disasters by year. Layers overlay each other. For radar on a past date, use the clock button on the timeline.</p><input type="search" class="lsearch" data-g="hist" placeholder="Find a layer: hail, fire, GFS…" aria-label="Find a layer" autocomplete="off"><div class="lhits"></div></div><div class="plist" data-group="hist"></div><button type="button" class="wide" data-sheet="climate">El Niño, La Niña and hurricanes: open Climate</button></div>
+<div class="pop" id="pop-exposure" hidden><div class="phead"><button type="button" class="pback" data-pop="layers">‹ All layers</button><h2>Exposure overlay <span class="tag">soon</span></h2><p>Drop in a location file and see live, forecast and historical hazards against your TIV. The file is read in your browser and never uploaded.</p></div><button type="button" class="wide" data-sheet="exposure">What the exposure overlay will do</button></div>
+<div class="pop pop-right" id="pop-layers" hidden>
+  <div class="phead"><h2>Layers</h2><input type="search" class="lsearch" data-g="" placeholder="Find a layer: hail, fire, GFS…" aria-label="Find a layer" autocomplete="off"><div class="lhits"></div></div>
+  <div class="hub">
+    <button type="button" data-pop="obs"><svg><use href="#i-radar"/></svg><b>Radar &amp; satellite</b><span class="cnt" data-cnt="obs"></span></button>
+    <button type="button" data-pop="model"><svg><use href="#i-model"/></svg><b>Models</b><span class="cnt" data-cnt="model"></span></button>
+    <button type="button" data-pop="hazard"><svg><use href="#i-hazard"/></svg><b>Hazards</b><span class="cnt" data-cnt="hazard"></span></button>
+    <button type="button" data-pop="hist"><svg><use href="#i-history"/></svg><b>History</b><span class="cnt" data-cnt="hist"></span></button>
+    <button type="button" data-sheet="climate"><svg><use href="#i-wave"/></svg><b>Climate</b></button>
+    <button type="button" data-pop="exposure"><svg><use href="#i-exposure"/></svg><b>Exposure</b></button>
+    <button type="button" data-sheet="storms"><svg><use href="#i-storm"/></svg><b>Active storms</b></button>
+    <button type="button" data-sheet="guide"><svg><use href="#i-guide"/></svg><b>Guide</b></button>
+  </div>
+</div>
 <div class="pop pop-right" id="pop-alerts" hidden>
   <div class="phead"><h2>Active alerts</h2></div>
   <div class="statgrid" id="topstats"></div>
@@ -67,7 +83,7 @@
   <ol id="alertList" class="alerts"><li class="muted">Loading alerts…</li></ol>
 </div>
 <div class="pop pop-right" id="pop-status" hidden>
-  <div class="phead"><h2>Feed health</h2><p>Every data source, live. A red dot is the first sign a provider changed something.</p></div>
+  <div class="phead"><h2>Feed health</h2><p>Every data source, live. A red dot means a provider did not answer or changed something; the layers that use it may be empty for now.</p></div>
   <ul id="health" class="health"></ul>
 </div>
 <div class="pop pop-right" id="pop-mapset" hidden>
@@ -77,10 +93,12 @@
 </div>
 <div class="pop pop-right" id="pop-more" hidden>
   <nav class="morelist">
-    <button type="button" data-sheet="guide">How to use UziWx</button>
+    <button type="button" data-sheet="guide">How to use Atmorisk by UziWX</button>
     <button type="button" id="shareBtn">Copy link to this view</button>
-    <button type="button" data-sheet="about">About UziWx</button>
-    <button type="button" data-sheet="roadmap">Roadmap</button>
+    <button type="button" id="mapsetBtn" class="phone-only">Base map and globe</button>
+    <button type="button" id="healthBtn">Feed health</button>
+    <button type="button" id="tourBtn">Take the 1-minute tour</button>
+    <button type="button" data-sheet="about">About Atmorisk by UziWX</button>
     <button type="button" data-sheet="credits">Data sources and credits</button>
     <button type="button" data-sheet="resources">Expert resources</button>
     <a href="privacy.html">Privacy</a>
@@ -98,38 +116,44 @@
   <div class="searchdrop" id="searchDrop" hidden></div>
   <div class="hint" id="hint">Click anywhere for a forecast ranked against 30 years of climate</div>
 
+  <section class="nowcard" id="nowCard" aria-label="Right now">
+    <header><button type="button" class="nowtog" id="nowTog" aria-expanded="true"><span class="pulse"></span><b>Right now</b><span class="ncount" id="nowCount"></span></button><span class="muted ntime" id="nowTime"></span><button type="button" class="ghost" id="nowMin" aria-label="Collapse Right now"><svg><use href="#i-up"/></svg></button></header>
+    <ul class="nowlist" id="nowList"><li class="muted">Checking live feeds…</li></ul>
+  </section>
+
   <section class="onmap" id="onmap" hidden aria-label="Layers on the map">
     <header><h2>On the map <span id="onCount"></span></h2><button type="button" class="ghost" id="onCollapse" aria-expanded="true" aria-label="Collapse"><svg><use href="#i-down"/></svg></button></header>
     <div class="onbody">
       <ul id="activeList" class="active"></ul>
-      <div class="legend" id="legend" hidden></div>
     </div>
+    <div class="legend" id="legend" hidden></div>
   </section>
 
   <div class="timebar" id="timebar">
-    <button id="playBtn" class="tbtn" type="button" aria-label="Play animation">▶</button>
+    <button id="playBtn" class="tbtn" type="button" aria-label="Play animation" title="Play or pause (Space)">▶</button>
     <div class="tmain">
       <div class="tlabels"><b id="tLabel">Now</b><span id="tSub" class="muted"></span><button type="button" class="loopbtn" id="loopBtn" title="Loop speed and range">1×</button></div>
       <div class="tscale">
-        <input type="range" id="tSlider" min="0" max="1" value="0" step="1" aria-label="Map time">
+        <input type="range" id="tSlider" min="0" max="1" value="0" step="1" aria-label="Map time" title="Drag to move in time; ← → step one frame">
         <span class="tnow" id="tNow" aria-hidden="true"></span>
       </div>
       <div class="tticks" id="tTicks" aria-hidden="true"></div>
     </div>
-    <button id="archBtn" class="chip ico" type="button" aria-label="Go to a past date" title="Go to a past date"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></svg></button>
-    <button id="nowBtn" class="chip" type="button">Now</button>
-    <button id="tbMin" class="tbmin" type="button" aria-label="Make the timeline compact" title="Compact timeline" aria-pressed="false">▾</button>
+    <button id="archBtn" class="chip ico" type="button" aria-label="Go to a past date" title="Go to a past date (D)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></svg></button>
+    <button id="nowBtn" class="chip" type="button" title="Back to the live time (N)">Now</button>
+    <button id="tbMin" class="tbmin" type="button" aria-label="Make the timeline compact" title="Make the timeline compact or full size" aria-pressed="false">▾</button>
     <div class="archbox" id="archBox" hidden></div>
     <div class="archbox loopbox" id="loopBox" hidden></div>
   </div>
 
   <aside class="point" id="point" hidden aria-live="polite">
+    <button class="grab" id="ptGrab" type="button" aria-label="Expand the point report" aria-expanded="false"><i></i></button>
     <button class="close" id="closePoint" type="button" aria-label="Close point report">×</button>
     <div id="pointBody"></div>
   </aside>
 </main>
 
-<!-- Full-screen panels for features that need room (History, Exposure, About, Roadmap) -->
+<!-- Full-screen panels for features that need room (History, Exposure, About) -->
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="sheetbox">
     <button type="button" class="close" id="sheetClose" aria-label="Close">×</button>
@@ -137,8 +161,9 @@
   </div>
 </div>
 
-<footer class="foot">
-  NOAA/NWS · SPC · NHC · NCEP GFS · Contains modified ECMWF open data (CC BY 4.0) · Iowa Environmental Mesonet · nowCOAST · USGS · NASA GIBS · Open-Meteo (ERA5, CC BY 4.0) · Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada · Base map OpenFreeMap © OpenMapTiles © OpenStreetMap contributors · Not an official forecast · <a href="privacy.html">Privacy</a>
+<footer class="foot" id="foot">
+  <span class="fshort">Not an official forecast · <button type="button" id="footMore" aria-expanded="false" aria-controls="footLong">Data sources ⓘ</button> · <a href="privacy.html">Privacy</a></span>
+  <span class="flong" id="footLong">NOAA/NWS · SPC · NHC · NCEP GFS · Contains modified ECMWF open data (CC BY 4.0) · Iowa Environmental Mesonet · nowCOAST · USGS · NASA GIBS · Open-Meteo (ERA5, CC BY 4.0) · Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada · Base map OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</span>
 </footer>
 
 <script src="vendor/maplibre-gl-5.24.1/maplibre-gl.js"></script>

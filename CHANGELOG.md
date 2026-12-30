@@ -1,8 +1,25 @@
 # Changelog
 
+## 0.5.2: layout, phone and live overview
+
+- Brand: the header now reads Atmorisk, by UziWX, with the lightning mark.
+- Status: the red "issues" pill is gone. An amber pill shows only when a layer you have on is not loading; Feed health lives in the ⋯ menu.
+- Footer: one short line (Not an official forecast · Data sources · Privacy) that opens the full credits.
+- Phones: the menu row is replaced by a Layers button that opens every menu, Climate, Exposure, Active storms and the Guide in one place; each menu has a back button. Base map moves into ⋯. The point report opens as a half-height sheet with a handle to pull it full height, and the map moves so the pin stays in view.
+- Menus: a Find a layer box in every menu filters all menus at once (try hail, fire, GFS) and offers the other menus with matches. Descriptions show one line; click to read all. A hand icon marks layers you can click on the map. Layer names drop "(clickable)" and are consistent.
+- Panels: On the map moved to the right with the legend; zoom buttons moved to the bottom right. The top layer's legend is always visible, even with the card folded; other legends fold underneath. New legends for US alerts on the map, storm reports, earthquakes and NHC storms; WMS legend images now sit in the legend.
+- Timeline: tooltips on every control and keyboard shortcuts: Space play, ← → step (Shift for 6), N now, D past date, L layers, ? guide.
+- Right now card (top left): tropical systems, US and Canada warnings, the SPC day 1 risk, the last 24 hours of storm reports, big earthquakes, GDACS orange and red alerts and large wildfires. Each line flies there with the right layers on. Folds to a pill.
+- First-visit tour in five steps, skippable, replayable from ⋯ or the Guide.
+- Active storms sheet (Hazards menu, Layers on phones, Right now): NHC advisories with intensity and motion, every system in the GFS and ECMWF runs worldwide with peak forecast wind, fly-to buttons, and links to the official centres.
+- Storm reports (live and by day), new in Hazards: NWS local storm reports via Iowa Environmental Mesonet. Last 24 hours, the 12z-to-12z day of the timeline in archive mode, or any day back to 2005. Hail sized by diameter, wind by speed, tornadoes on top; click for details and the SPC events page.
+- Fixed: the cyclone feed's status line threw an error before it could report (a variable used before it was set), so its Feed health note never updated.
+- Map clicks prefer points over lines over areas, so a storm report inside a warning opens the report.
+
 ## 0.5.1 (2026-12-29)
 - Fixed US wildfire history showing 0 fires: the year filter now uses the numeric year field, and years the interagency history does not hold yet (2025 until NIFC finalises it in spring) come from the WFIGS perimeter archive by discovery date. The year menu also offers this year so far, and loads up to 6,000 perimeters.
-- Wildfires in Canada (History): current active fires from the provinces and territories, sized by area and coloured by stage of control, with satellite perimeter estimates; past years show burned areas from the National Burned Area Composite (1972 on). Shares the year menu with the US layer. Data from Natural Resources Canada's CWFIS, relayed by the Worker at /api/cwfis/.
+- Wildfires in Canada (History): current active fires from the provinces and territories, sized by area and coloured by stage of control, with satellite perimeter estimates; past years show clickable burned areas from the National Burned Area Composite (1972 on, 400 ha and up). Shares the year menu with the US layer. Data from Natural Resources Canada (CWFIS), via Esri Canada's Living Atlas services, which browsers can read directly.
+- Removed the Roadmap. Renamed About and the Guide to Atmorisk by UziWX, with a new About text. Expert resources now list NWS, SPC, WPC, NHC, CPC, NOAA, Tropical Tidbits, PolarWx, Pivotal Weather and College of DuPage.
 
 ## 0.5.0 (2026-12-29)
 Worldwide.
