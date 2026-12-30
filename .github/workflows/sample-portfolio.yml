@@ -1,0 +1,27 @@
+# Builds a synthetic global location file in Parquet (OED-style columns with LocName) for testing the lab's
+# Parquet route with 1 to 10 million rows. Run by hand: Actions > sample-portfolio > Run workflow.
+# The file appears under the run's Artifacts (kept 7 days). Every value is invented.
+name: sample-portfolio
+on:
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: "Number of locations"
+        type: choice
+        options: ["100000", "1000000", "5000000", "10000000"]
+        default: "1000000"
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q pyarrow numpy
+      - env: { ROWS: "${{ inputs.rows }}" }
+        run: python scripts/exposure/make_sample_parquet.py --rows "$ROWS" --out "atmorisk_sample_${ROWS}.parquet"
+      - uses: actions/upload-artifact@v4
+        with: { name: "atmorisk-sample-${{ inputs.rows }}", path: "atmorisk_sample_*.parquet", retention-days: 7, compression-level: 0 }

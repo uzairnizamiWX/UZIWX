@@ -1,0 +1,38 @@
+# Builds a public test exposure file from the US Army Corps of Engineers National Structure Inventory,
+# in OED-style columns for the lab's exposure overlay. Run it by hand: Actions > nsi-exposure > Run workflow.
+# The CSV appears under the run's Artifacts (kept 7 days). Nothing is written to R2 or the website.
+name: nsi-exposure
+on:
+  workflow_dispatch:
+    inputs:
+      fips:
+        description: "State (2 digits, e.g. 12 Florida) or county (5 digits, e.g. 48113 Dallas County) FIPS code"
+        required: true
+        default: "48113"
+      damcat:
+        description: "NSI categories to keep: RES, COM, IND, PUB (comma separated; blank keeps all)"
+        default: "COM,IND,PUB"
+      limit:
+        description: "Random sample size (0 keeps every structure)"
+        default: "50000"
+      format:
+        description: "File type"
+        type: choice
+        options: [parquet, csv]
+        default: parquet
+permissions:
+  contents: read
+jobs:
+  nsi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q pyarrow
+      - name: Build the exposure file
+        env: { FIPS: "${{ inputs.fips }}", DAMCAT: "${{ inputs.damcat }}", LIMIT: "${{ inputs.limit }}", FMT: "${{ inputs.format }}" }
+        run: python scripts/exposure/nsi_to_oed.py --fips "$FIPS" --damcat "$DAMCAT" --limit "$LIMIT" --out "nsi_exposure_${FIPS}.${FMT}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "nsi-exposure-${{ inputs.fips }}", path: "nsi_exposure_*", retention-days: 7 }
