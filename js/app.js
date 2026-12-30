@@ -214,6 +214,7 @@
     addVectorLayers();
     addGriddedLayers();
     applyAll();
+    hook("styleHooks");
     if (!linkApplied) {
       linkApplied = true;
       var lt = LINK.t ? Date.parse(LINK.t) : NaN;
@@ -548,7 +549,9 @@
       });
     });
   }
-  function setVectorData(id, fc) { state.data[id] = fc; var s = map.getSource(id); if (s) s.setData(fc); }
+  function setVectorData(id, fc) { state.data[id] = fc; var s = map.getSource(id); if (s) s.setData(fc); hook("dataHooks", id); }
+  // Extension points for the invite-only lab (lab/exposure.js); empty on the public site.
+  function hook(kind) { var a = [].slice.call(arguments, 1), out = ""; ((window.ATMO && window.ATMO[kind]) || []).forEach(function (fn) { try { var r = fn.apply(null, a); if (typeof r === "string") out += r; } catch (e) { if (window.console) console.warn("[Atmorisk] lab hook failed:", e.message); } }); return out; }
   function mapIds(def) {
     if (def.wind) return [];
     if (def.gridded) return [def.id + "_img", def.id + "_iso", def.id + "_isolab", def.id + "_hl"];
@@ -1647,8 +1650,14 @@
           "<b>Hurricane tracks</b> since 1851, filtered by years, strength, basin, landfall and El Niño/La Niña phase. <b>Wildfire perimeters</b> by year. <b>Precipitation normals</b> from NASA IMERG, by month or annual."]) +
         sec("Climate tab", [
           "El Niño and La Niña status and probabilities, how the forecast has changed, analog years with their hurricane seasons, and US landfall return periods by phase. Click a year in the chart to map that season's hurricanes."]) +
-        sec("Exposure overlay", [
-          "Coming soon: drop in a location file and see hazards against it. The file is read in your browser and never uploaded."]) +
+        sec("Exposure overlay (invite-only lab)", [
+          "The lab (Exposure > Open the lab) adds the exposure overlay. Sign in with the email address you were invited with; you get a one-time code by email.",
+          "Drop a Parquet, CSV, Excel (.xlsx) or zipped point shapefile on the map, or make a synthetic global sample of 25,000 to 10 million locations. Common OED-style columns (LocNumber, LocName, Latitude, Longitude, ConstructionCode, OccupancyCode, NumberOfStoreys, YearBuilt, BuildingTIV, ContentsTIV, BITIV, CountryCode) are matched by themselves; otherwise pick them once and the choice is remembered for files with the same columns. The file is read in your browser and never uploaded.",
+          "For large portfolios use Parquet: it is read in pieces, so 10 million locations load in about 15 seconds and names and addresses are fetched from the file only when you open a location. scripts/exposure/to_parquet.py converts CSV or Excel; Actions > sample-portfolio makes a synthetic Parquet file to test with.",
+          "Zoomed out, locations roll up into hexagons coloured by TIV; zoom in for each location, sized by TIV and coloured by TIV, construction, occupancy or year built. Hover for the building, contents and BI split.",
+          "<b>Under hazards now</b> lists the TIV under each live US and Canada alert, SPC outlook category, storm reports and current fire perimeters. Click a row to fly there.",
+          "Click any warning, outlook area, fire perimeter, damage swath, storm report, earthquake or track on the map: its popup shows how many of your locations and how much TIV are inside it (or within the distance you set for point events).",
+          "Public test data: Actions > nsi-exposure builds an OED-style file for any state or county from the US Army Corps of Engineers National Structure Inventory. Its values are modelled estimates with no BI."]) +
         sec("Feed health and limits", [
           "If a layer you have on cannot load, an amber pill appears at the top right (for example <i>1 layer not loading</i>). Feed health, with every data source and whether it answered, is always in the ⋯ menu.",
           "Some sources are free and rate-limited, so a busy day can slow the 30-year extremes. Nothing here is an official forecast: follow your national weather service for decisions."]);
@@ -1667,7 +1676,7 @@
         '<div class="card"><h4>Wildfire</h4><p>Interagency fire perimeters.</p></div><div class="card"><h4>Radar archive</h4><p>Any 5-minute NEXRAD mosaic, years back, on the same timeline.</p></div></div>';
     },
     exposure: function () {
-      return '<h1 id="sheetTitle">Exposure overlay <span class="tag">coming soon</span></h1><p class="lede">Drop in a location file and see live, forecast and historical hazards against it. Your file never leaves your browser.</p>' +
+      return '<h1 id="sheetTitle">Exposure overlay <span class="tag">invite-only lab</span></h1><p class="lede">Drop in a location file and see live, forecast and historical hazards against it. Your file never leaves your browser. The overlay is in the Atmorisk lab, open by invitation while it is tested: <a href="/lab/">open the lab</a>.</p>' +
         '<div class="cards"><div class="card"><h4>Any format</h4><p>CSV, Excel or shapefile; common column names recognised (OED-style); TIV split into building, contents and BI on hover.</p></div>' +
         '<div class="card"><h4>Any size</h4><p>Up to about 1 million locations directly, 10 million and more via Parquet, rolled into hexagons when zoomed out.</p></div>' +
         '<div class="card"><h4>Live and forecast</h4><p>TIV inside warnings, outlooks and the NHC cone; forecast gust and rain per site with climatology percentiles.</p></div>' +
@@ -1865,6 +1874,10 @@
     try { map.setProjection({ type: state.globe ? "globe" : "mercator" }); } catch (e) { /* ignore */ }
   });
 
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#lgMin")) return;
+    var small = !$("legend").classList.contains("lgmin"); savePref("lgMin", small); renderLegend();
+  });
   function renderLegend() {
     var parts = [];
     function add(id, h) { parts.push({ id: id, h: h }); }
@@ -1920,9 +1933,11 @@
     if (!parts.length) { el.hidden = true; el.innerHTML = ""; return; }
     var rank = function (id) { var i = order.indexOf(id); return i < 0 ? 999 : i; };
     parts.sort(function (a, b) { return rank(a.id) - rank(b.id); });
-    var wasOpen = !!el.querySelector("details.lgmore[open]");
-    el.innerHTML = "<div class='lgtop'>" + parts[0].h + "</div>" + (parts.length > 1 ? "<details class='lgmore'" + (wasOpen ? " open" : "") + "><summary>" + (parts.length - 1) + " more legend" + (parts.length > 2 ? "s" : "") + "</summary>" +
-      parts.slice(1).map(function (x) { return "<div class='lgpart'>" + x.h + "</div>"; }).join("") + "</details>" : "");
+    var wasOpen = !!el.querySelector("details.lgmore[open]"), small = readPref("lgMin", window.innerWidth <= 900);
+    el.innerHTML = "<div class='lghead'><b>Legend</b><button type='button' class='ghost' id='lgMin' aria-expanded='" + !small + "' aria-label='" + (small ? "Show the legend" : "Minimize the legend") + "' title='" + (small ? "Show the legend" : "Minimize the legend") + "'><svg><use href='#i-down'/></svg></button></div>" +
+      "<div class='lgbody'><div class='lgtop'>" + parts[0].h + "</div>" + (parts.length > 1 ? "<details class='lgmore'" + (wasOpen ? " open" : "") + "><summary>" + (parts.length - 1) + " more legend" + (parts.length > 2 ? "s" : "") + "</summary>" +
+      parts.slice(1).map(function (x) { return "<div class='lgpart'>" + x.h + "</div>"; }).join("") + "</details>" : "") + "</div>";
+    el.classList.toggle("lgmin", small);
     el.hidden = false;
   }
 
@@ -2368,6 +2383,7 @@
   var CLICKABLE = ["lsr_c", "gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "ca_fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost"];
   map.on("click", function (e) {
     $("hint").hidden = true;
+    if (window.ATMO && window.ATMO.clickGuard && window.ATMO.clickGuard(e)) return;   // the lab handled it
     var ids = CLICKABLE.filter(function (id) { return map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"; });
     var f = ids.length ? map.queryRenderedFeatures(e.point, { layers: ids }) : [];
     if (f.length && f[0].layer.id === "dat_f") {
@@ -2523,6 +2539,7 @@
       h = "<h3>M" + esc(fmt(p.mag, 1)) + "</h3><p>" + esc(p.place) + "</p><p class='muted'>" + esc(new Date(p.time).toLocaleString()) + (p.tsunami ? " · tsunami flag set" : "") + "</p>";
       links.push(link(p.url, "Event page, USGS"));
     }
+    h += hook("popupHooks", f, ll);
     h += "<p class='plinks'>" + links.filter(Boolean).join("") + "</p>";
     h += '<p><button type="button" class="chip" id="popPoint">Point report here</button></p>';
     var pop = new maplibregl.Popup({ maxWidth: "340px" }).setLngLat(ll).setHTML(h).addTo(map);
@@ -3085,6 +3102,11 @@
   $("healthBtn").addEventListener("click", function (e) { e.stopPropagation(); togglePop("status", document.querySelector('[data-pop="more"]')); });
   $("footMore").addEventListener("click", function () { var o = $("foot").classList.toggle("open"); this.setAttribute("aria-expanded", String(o)); });
   $("ptGrab").addEventListener("click", function () { var f = $("point").classList.toggle("full"); this.setAttribute("aria-expanded", String(f)); this.setAttribute("aria-label", f ? "Shrink the point report" : "Expand the point report"); });
+
+  window.ATMO = window.ATMO || {};
+  ["popupHooks", "dataHooks", "styleHooks"].forEach(function (k) { window.ATMO[k] = window.ATMO[k] || []; });
+  Object.assign(window.ATMO, { map: map, state: state, DEF: DEF, CAT: CAT, SRC: SRC, esc: esc, fmt: fmt, setLayerOn: setLayerOn, turnOn: turnOn, renderLegend: renderLegend,
+    openSheet: openSheet, closeSheet: closeSheet, togglePop: togglePop, closePop: closePop, SHEETS: SHEETS, flyBox: flyBox, bboxOf: bboxOf, eachCoord: eachCoord, readPref: readPref, savePref: savePref, clickable: CLICKABLE });
 
   // ---------- units + mobile menu ----------
   function renderUnitBtn() { $("unitBtn").textContent = state.imp ? "°F" : "°C"; $("unitBtn").title = state.imp ? "Units: °F, mph, inches (click for metric)" : "Units: °C, km/h, mm (click for imperial)"; }
