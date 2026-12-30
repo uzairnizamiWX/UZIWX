@@ -1786,16 +1786,34 @@
       box.innerHTML = html;
       // how the forecast changed (archived issues)
       var iss = (e.issues || []).slice(-12);
-      if (iss.length < 2) { $("enChange").innerHTML = "<h3>How the forecast has changed</h3><p class='muted'>Builds up from " + esc(iss[0] || "this month") + ": each new CPC issue is stored, and this chart compares them.</p>"; return; }
+      if (iss.length < 2) {
+        var first = iss[0] ? new Date(+iss[0].slice(0, 4), +iss[0].slice(5, 7) - 1, 1).toLocaleString(undefined, { month: "long", year: "numeric" }) : null;
+        $("enChange").innerHTML = "<h3>How the forecast has changed</h3><p class='muted'>This chart compares each month's CPC forecast with the months before it. " +
+          (first ? "The first one was saved in " + esc(first) + "; the chart appears after CPC's next monthly update (the second Thursday of each month)." : "It appears once two monthly forecasts have been saved.") + "</p>";
+        return;
+      }
       Promise.all(iss.map(function (k) { return jget("enso/issues/" + k + ".json").catch(function () { return null; }); })).then(function (all) {
-        var seasons = {}, ser = [];
-        all.forEach(function (d, i) { if (d) d.rows.forEach(function (x) { (seasons[x.season] = seasons[x.season] || []).push([i, x.nino, x.nina]); }); });
-        var pal = ["#ffb38a", "#ff6b5b", "#c4a3ff", "#8fd3ff", "#3ccf8e", "#ffd34d"], k2 = 0;
-        Object.keys(seasons).filter(function (sn) { return seasons[sn].length >= 2; }).slice(0, 6).forEach(function (sn) {
-          ser.push({ name: sn, color: pal[k2++ % pal.length], width: 1.8, points: seasons[sn].map(function (q) { return [q[0], q[1]]; }) });
+        // Season codes repeat every year (a February issue's DJF is last winter, December's is next winter),
+        // so each row is keyed by its season and year: the first row's middle month is the issue month.
+        var seasons = {}, ser = [], latestKeys = [];
+        all.forEach(function (d, i) {
+          if (!d) return;
+          var y = +iss[i].slice(0, 4), m = +iss[i].slice(5, 7), start = y * 12 + m - 1 - 1;
+          d.rows.forEach(function (x) {
+            var c = SEAS.indexOf(x.season); if (c < 0) return;
+            var abs = Math.floor(start / 12) * 12 + c; while (abs < start) abs += 12;      // middle month of this season, on or after the month before the issue
+            var yr = Math.floor(abs / 12), k = x.season + " " + (x.season === "DJF" || x.season === "NDJ" ? (x.season === "NDJ" ? String(yr).slice(2) + "/" + String(yr + 1).slice(2) : String(yr - 1).slice(2) + "/" + String(yr).slice(2)) : String(yr));
+            (seasons[k] = seasons[k] || { abs: abs, pts: [] }).pts.push([i, x.nino]);
+            if (i === all.length - 1) latestKeys.push(k);
+          });
         });
+        var pal = ["#ffb38a", "#ff6b5b", "#c4a3ff", "#8fd3ff", "#3ccf8e", "#ffd34d"], k2 = 0;
+        var pickKeys = (latestKeys.length ? latestKeys : Object.keys(seasons)).filter(function (sn) { return seasons[sn] && seasons[sn].pts.length >= 2; })
+          .sort(function (a, b) { return seasons[a].abs - seasons[b].abs; }).slice(0, 6);
+        pickKeys.forEach(function (sn) { ser.push({ name: sn, color: pal[k2++ % pal.length], width: 1.8, points: seasons[sn].pts }); });
         $("enChange").innerHTML = "<h3>How the forecast has changed <span class='muted'>(chance of El Niño, by target season)</span></h3>" +
-          (ser.length ? C.lines(ser, { xMin: 0, xMax: iss.length - 1, yMin: 0, yMax: 100, yTicks: [0, 50, 100], yFmt: function (g) { return g + "%"; }, xTicks: iss.map(function (k, i) { return [i, k.slice(2)]; }), legendRight: true, label: "Forecast change" }) : "<p class='muted'>Not enough overlapping seasons yet.</p>");
+          (ser.length ? C.lines(ser, { xMin: 0, xMax: iss.length - 1, yMin: 0, yMax: 100, yTicks: [0, 50, 100], yFmt: function (g) { return g + "%"; }, xTicks: iss.map(function (k, i) { return [i, new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleString(undefined, { month: "short" }) + " " + k.slice(2, 4)]; }), legendRight: true, label: "Forecast change" }) : "<p class='muted'>Not enough overlap between the saved forecasts yet.</p>") +
+          "<p class='muted small'>Each line is one target season; each point is the chance CPC gave it in that month's forecast.</p>";
       });
     }).catch(function () {
       box.innerHTML = "<p class='muted'>ENSO data is not built yet. Run Actions &gt; enso once (and hist-data for the hurricane statistics).</p>";
@@ -2048,13 +2066,56 @@
     return getJSON("nws_alerts", SRC.nws_alerts.url).then(function (j) {
       var feats = (j.features || []).filter(function (f) { return f.properties && f.properties.status === "Actual"; });
       feats.forEach(function (f) { f.properties._col = nwsColor(f.properties); });
-      setVectorData("nws_alerts", { type: "FeatureCollection", features: feats.filter(function (f) { return f.geometry; }) });
+      // The alert feed gives shapes only to storm-based alerts (tornado, severe thunderstorm, flash flood and some
+      // flood warnings). Zone-based ones (winter, wind, cold, heat, most watches and advisories) arrive without a
+      // shape, so their zone outlines come from NOAA's watches/warnings map service and are joined back by message ID.
+      var poly = feats.filter(function (f) { return f.geometry; });
+      setVectorData("nws_alerts", { type: "FeatureCollection", features: sortAlerts(poly) });
+      zoneShapes(feats).then(function (extra) {
+        if (!extra.length) return;
+        setVectorData("nws_alerts", { type: "FeatureCollection", features: sortAlerts(poly.concat(extra)) });
+        setHealth("nws_mapservices", "ok", extra.length + " zone alert shapes");
+      }).catch(function () { setHealth("nws_mapservices", "bad", "zone shapes unavailable: only storm-based polygons shown"); });
       state.alerts.US = feats.map(function (f) {
         return { ctry: "US", ev: f.properties.event, col: f.properties._col, rank: SEV_RANK[f.properties.severity] !== undefined ? SEV_RANK[f.properties.severity] : 4, geom: !!f.geometry };
       });
       setHealth("nws_alerts", "ok", feats.length + " alerts");
       renderAlerts(); renderStats();
     }).catch(function () { renderAlerts(); });
+  }
+  var SIG_SEV = { W: "Severe", A: "Moderate", Y: "Minor", S: "Minor" };
+  function capKey(id) { return String(id || "").replace(/^https?:\/\/api\.weather\.gov\/alerts\//, "").replace(/^urn:oid:/, "").trim(); }
+  // Least severe first, so warnings draw on top and a click finds them first.
+  function sortAlerts(list) {
+    return list.slice().sort(function (a, b) {
+      var ra = SEV_RANK[a.properties.severity], rb = SEV_RANK[b.properties.severity];
+      return (rb == null ? 4 : rb) - (ra == null ? 4 : ra) || (/Warning$/.test(a.properties.event) ? 1 : 0) - (/Warning$/.test(b.properties.event) ? 1 : 0);
+    });
+  }
+  function zoneShapes(feats) {
+    var noGeom = feats.filter(function (f) { return !f.geometry; }); if (!noGeom.length) return Promise.resolve([]);
+    var byId = {}, polyIds = {};
+    feats.forEach(function (f) { var k = capKey(f.properties.id || f.id); if (!k) return; if (f.geometry) polyIds[k] = 1; else byId[k] = f; });
+    var base = SRC.nws_mapservices.url + "/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?where=1%3D1&outFields=prod_type,cap_id,sig,ends,expiration,url,wfo" +
+      "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.01&geometryPrecision=3&resultRecordCount=2000&f=geojson";
+    var all = [];
+    function page(off) {
+      return fetch(base + "&resultOffset=" + off).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) {
+        var f = j.features || []; all = all.concat(f);
+        return f.length >= 2000 && off < 8000 ? page(off + 2000) : all;
+      });
+    }
+    return page(0).then(function (shapes) {
+      var out = [];
+      shapes.forEach(function (g) {
+        var p = g.properties || {}, k = capKey(p.cap_id); if (!g.geometry || polyIds[k]) return;   // storm-based: the feed already has it
+        var a = byId[k];
+        out.push({ type: "Feature", geometry: g.geometry, properties: a ? a.properties : {
+          event: p.prod_type, severity: SIG_SEV[p.sig] || "Unknown", ends: p.ends || p.expiration, senderName: p.wfo ? "NWS " + p.wfo : "", _url: p.url,
+          _col: nwsColor({ event: p.prod_type, severity: SIG_SEV[p.sig] }) } });
+      });
+      return out;
+    });
   }
   function loadECCC() {
     return getJSON("eccc_alerts", SRC.eccc_alerts.url).then(function (j) {
@@ -2319,6 +2380,11 @@
     // Points beat lines, lines beat areas: a storm report inside a warning opens the report.
     var rankT = function (x) { var t = x.layer.type || (map.getLayer(x.layer.id) || {}).type; return t === "circle" || t === "symbol" ? 0 : t === "line" ? 1 : 2; };
     if (f.length > 1) f = f.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return rankT(a.x) - rankT(b.x) || a.i - b.i; }).map(function (o) { return o.x; });
+    if (f.length && /^(nws|eccc)_alerts_fill$/.test(f[0].layer.id)) {
+      var seen = {}, lid = f[0].layer.id;
+      f[0]._others = f.filter(function (x) { return x.layer.id === lid; }).map(function (x) { return x.properties; }).filter(function (p) {
+        var k = (p.event || p._name) + "|" + (p.ends || p.expires || ""); if (seen[k]) return false; seen[k] = 1; return true; }).slice(1);
+    }
     if (f.length) { popupFor(f[0], e.lngLat); return; }
     openPoint(e.lngLat.lat, e.lngLat.lng);
   });
@@ -2338,6 +2404,13 @@
     return "<details class='pmore'><summary>" + esc(text.slice(0, n).replace(/\s+\S*$/, "")) + "… <span>more</span></summary><p class='ptext'>" + esc(text) + "</p></details>";
   }
   function link(url, label) { return url ? "<a class='plink' href='" + esc(url) + "' target='_blank' rel='noopener noreferrer'>" + esc(label) + " ↗</a>" : ""; }
+  function alsoHere(list) {
+    if (!list || !list.length) return "";
+    return "<p class='muted' style='margin-top:10px'>Also in effect here:</p><ul class='wlist'>" + list.slice(0, 8).map(function (q) {
+      var end = q.ends || q.expires;
+      return "<li><i style='background:" + esc(q._col || "#9db0c6") + "'></i>" + esc(q.event || q._name) + (end ? " <span class='muted'>until " + esc(new Date(end).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })) + "</span>" : "") + "</li>";
+    }).join("") + "</ul>";
+  }
   function popupFor(f, ll) {
     var p = f.properties || {}, h, links = [];
     var lat = ll.lat.toFixed(4), lon = ll.lng.toFixed(4);
@@ -2345,10 +2418,11 @@
       var end = p.ends || p.expires;
       h = "<h3>" + esc(p.event) + "</h3><p class='muted'>" + esc(p.senderName || "") + (end ? " · until " + esc(new Date(end).toLocaleString()) : "") + "</p>" +
         "<p>" + esc(p.headline || "") + "</p>" + more(p.description, 260) + (p.instruction ? "<p><b>What to do:</b></p>" + more(p.instruction, 200) : "") +
-        "<p class='muted'>" + esc(p.areaDesc || "") + "</p>";
+        "<p class='muted'>" + esc(p.areaDesc || "") + "</p>" + alsoHere(f._others);
+      if (p._url) links.push(link(p._url, "Alert text, NWS"));
       links.push(link("https://forecast.weather.gov/MapClick.php?lat=" + lat + "&lon=" + lon, "Forecast and full alert text, weather.gov"));
     } else if (f.layer.id === "eccc_alerts_fill") {
-      h = "<h3>" + esc(p._name) + "</h3><p class='muted'>" + esc(p.area) + (p.expires ? " · expires " + esc(new Date(p.expires).toLocaleString()) : "") + "</p>" + more(p._text, 300);
+      h = "<h3>" + esc(p._name) + "</h3><p class='muted'>" + esc(p.area) + (p.expires ? " · expires " + esc(new Date(p.expires).toLocaleString()) : "") + "</p>" + more(p._text, 300) + alsoHere(f._others);
       links.push(link("https://weather.gc.ca/warnings/index_e.html", "All alerts, weather.gc.ca"));
     } else if (f.layer.id === "spc_fill") {
       h = "<h3>SPC day 1: " + esc(p.LABEL2 || p.LABEL || "") + "</h3><p>" + esc(SPC_MEANING[p.LABEL] || "") + "</p><p class='muted'>Valid " + esc(p.VALID || "") + " to " + esc(p.EXPIRE || "") + "</p>";
