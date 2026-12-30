@@ -1648,6 +1648,10 @@
           "<b>Surveyed tornado paths (NWS)</b>: paths surveyed on the ground, with damage swaths shaded by EF rating. Set the period to follow the timeline, or pick a year and month; <i>Show SPC reports for the same period</i> overlays both for comparison.",
           "Try this: click a tornado track, press <i>Surveyed paths that day</i>, then <i>Radar at this time</i> to see the storm, the reported track and the surveyed damage together.",
           "<b>Hurricane tracks</b> since 1851, filtered by years, strength, basin, landfall and El Niño/La Niña phase. <b>Wildfire perimeters</b> by year. <b>Precipitation normals</b> from NASA IMERG, by month or annual."]) +
+        sec("Losses", [
+          "Weather and climate disasters and what they cost in the <b>United States</b> (every NOAA billion-dollar disaster since 1980), <b>Canada</b>, <b>Europe</b> and <b>Japan</b>. Filter by years, peril or name, click a bar to list a year, and open an event for every figure on it.",
+          "Each figure shows its <b>publisher</b> (a government agency or the insurance industry's statistical body), what it covers (for example Florida only, or NFIP flood policies only) and when it was published. Economic and insured losses are different measures and are never added together.",
+          "Losses also appear where they belong: on hurricane track popups in History, in the point report (billion-dollar hurricanes that passed within 150 km, NWS damage and flood claims for the county), on the Climate tab by El Niño and La Niña phase, and in the lab's exposure report against your portfolio."]) +
         sec("Climate tab", [
           "El Niño and La Niña status and probabilities, how the forecast has changed, analog years with their hurricane seasons, and US landfall return periods by phase. Click a year in the chart to map that season's hurricanes."]) +
         sec("Exposure overlay (invite-only lab)", [
@@ -1791,12 +1795,14 @@
           "<tr class='muted'><td>Seasons</td>" + phs.map(function (p2) { return "<td>" + lf.regions[regs[0]][p2].years + "</td>"; }).join("") + "</tr></table></div>" +
           "<p class='btnrow'><button type='button' class='chip' data-hur='nino'>Map El Niño seasons</button><button type='button' class='chip' data-hur='neutral'>Map neutral seasons</button><button type='button' class='chip' data-hur='nina'>Map La Niña seasons</button></p>";
       }
+      if (window.WXLoss) html += "<div id='climLoss'>" + WXLoss.ensoHTML(e) + "</div>";
       html += "<h3>What it means for the coming season</h3><p>Strong El Niño winters usually bring a wetter, stormier southern US and California and a milder, drier northern tier and Canada. CPC's seasonal outlooks already include this signal.</p>" +
         "<p class='btnrow'><button type='button' class='chip' data-layer='cpc_sea_t'>Show seasonal temperature outlook</button><button type='button' class='chip' data-layer='cpc_sea_p'>Show seasonal precipitation outlook</button></p>" +
         "<h3>Sources</h3><p class='plinks'>" + [["https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml", "CPC ENSO diagnostic discussion"], ["https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/", "CPC RONI table"],
           ["https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/probabilities", "CPC probabilities and archive"], ["https://www.ensotracker.com/", "ENSO Tracker"], ["https://climatereanalyzer.org/clim/sst_daily/", "Climate Reanalyzer daily SST"]]
           .map(function (l) { return link(l[0], l[1]); }).join("") + "</p><p class='muted'>Updated " + esc(new Date(e.generated).toLocaleString()) + ".</p>";
       box.innerHTML = html;
+      if (window.WXLoss && !WXLoss.ensoHTML(e)) WXLoss.load().then(function () { var c = $("climLoss"); if (c) c.innerHTML = WXLoss.ensoHTML(e); });
       // how the forecast changed (archived issues)
       var iss = (e.issues || []).slice(-12);
       if (iss.length < 2) {
@@ -1850,6 +1856,7 @@
     closePop(); lastFocus = document.activeElement;
     $("sheetBody").innerHTML = SHEETS[name]();
     if (name === "climate") renderClimate();
+    if (SHEETS[name].after) SHEETS[name].after();
     $("sheet").hidden = false; $("sheetClose").focus();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
@@ -2384,7 +2391,7 @@
   }
 
   // ---------- clicks: popups on hazards, otherwise point report ----------
-  var CLICKABLE = ["lsr_c", "gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "ca_fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost"];
+  var CLICKABLE = ["lsr_c", "gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "ca_fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost", "loss_ev_c", "loss_ev_l"];
   map.on("click", function (e) {
     $("hint").hidden = true;
     if (window.ATMO && window.ATMO.clickGuard && window.ATMO.clickGuard(e)) return;   // the lab handled it
@@ -2460,8 +2467,10 @@
       var catTxt = p.cat >= 1 ? "Category " + p.cat : p.cat === 0.5 ? "Tropical storm" : "Tropical depression";
       h = "<h3>" + esc(p.name + " " + p.year) + "</h3><p>Peak " + esc(catTxt) + (p.maxkt ? ", " + esc(p.maxkt) + " kt" : "") + (p.minp ? ", " + esc(p.minp) + " hPa" : "") + "</p>" +
         (p.phase ? "<p class='muted'>" + esc((p.strength ? p.strength + " " : "") + (PHASE[p.phase] || p.phase)) + " season (Aug to Oct RONI " + esc(p.roni > 0 ? "+" : "") + esc(p.roni) + ")</p>" : "") +
-        (p.lf ? "<p>US landfall: " + esc(p.lf) + "</p>" : "");
+        (p.lf ? "<p>US landfall: " + esc(p.lf) + "</p>" : "") + (window.WXLoss ? WXLoss.trackPopupHTML(p) : "");
       links.push(link("https://www.nhc.noaa.gov/data/tcr/index.php?season=" + p.year + "&basin=" + (p.basin === "atl" ? "atl" : "epac"), "NHC tropical cyclone reports, " + p.year));
+    } else if (/^loss_ev_/.test(f.layer.id) && window.WXLoss) {
+      h = WXLoss.mapPopupHTML(p);
     } else if (f.layer.id === "eu_f") {
       var EC = state.euData && state.euData.countries && state.euData.countries[p.iso], LV = ["", "No warning", "Be aware", "Be prepared", "Take action"], LC = ["", "#3fb56a", "#ffe04a", "#ff9a1f", "#e8212b"];
       h = "<h3>" + esc(p.name) + " <span class='tag'>MeteoAlarm</span></h3>";
@@ -2575,7 +2584,9 @@
     loadModelCompare(P);
     getJSON("nws_points", SRC.nws_points.url.replace("{lat}", lat).replace("{lon}", lon)).then(function (j) {
       var pr = j.properties || {}, rl = pr.relativeLocation && pr.relativeLocation.properties;
-      P.nws = { city: pick(rl, ["city"]), st: pick(rl, ["state"]), office: pr.cwa, periods: null }; renderPoint();
+      P.nws = { city: pick(rl, ["city"]), st: pick(rl, ["state"]), office: pr.cwa, periods: null, county: String(pr.county || "").split("/").pop(), zone: String(pr.forecastZone || "").split("/").pop() };
+      if (P.loss && !P.loss.stc) P.loss = null;   // look again now the county is known
+      renderPoint();
       return pr.forecast ? fetchRetry(pr.forecast, 3) : null;
     }).then(function (f) {
       if (f && state.point === P && P.nws) { P.nws.periods = (f.properties && f.properties.periods || []).slice(0, 4); renderPoint(); }
@@ -2869,6 +2880,7 @@
     }
     if (!P.climo && P.err.climo) h += "<p class='err'>" + (P.err.climo === "limit" ? "Open-Meteo's free limit is reached, so climate percentiles are unavailable for now. Try again in a minute." : "Climatology feed failed (ERA5 archive). See Feed health.") + "</p>";
     else if (!P.climo && P.fc) h += "<p class='loading'>Loading 30 years of climate for this date…</p>";
+    if (window.WXLoss && (P.nws || P.err.nws)) h += WXLoss.pointHTML(P, function () { if (state.point === P) renderPoint(); });
     h += '<p class="note" style="margin-top:16px">Sources: Open-Meteo.com (forecast and ERA5, CC BY 4.0)' + (P.nws ? ", NOAA/NWS" : "") + (P.acis && P.acis.st ? ", NOAA RCC ACIS" : "") + ".</p>";
     $("pointBody").innerHTML = h; drawChart();
   }

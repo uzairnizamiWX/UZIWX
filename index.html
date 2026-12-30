@@ -25,6 +25,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-guide" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><path d="M12 17.2h.01"/></g></symbol>
+  <symbol id="i-loss" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V5M16 20v-7M22 20H2"/><path d="M14 4.5c1.2-1.3 3.8-1.1 4.2.6.5 2-4.2 1.6-3.8 3.7.4 1.8 3.1 1.7 4.3.4M17 2.5v1.3M17 9.7V11"/></g></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/><path d="M2 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/></g></symbol>
   <symbol id="i-tap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10l4.2.8a2 2 0 0 1 1.6 2.3L17 18a3 3 0 0 1-3 2.5h-2.6a3 3 0 0 1-2.4-1.2L6 15.3a1.5 1.5 0 0 1 2.3-1.9L9 14"/></g></symbol>
   <symbol id="i-storm" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5c-4 0-7 2.4-8 5.5 2-1.6 4.4-2 6.5-1.2M12 20.5c4 0 7-2.4 8-5.5-2 1.6-4.4 2-6.5 1.2"/></g></symbol>
@@ -42,6 +43,7 @@
     <button type="button" class="mbtn" data-pop="hazard" aria-expanded="false"><svg><use href="#i-hazard"/></svg>Hazards<span class="cnt" data-cnt="hazard"></span></button>
     <button type="button" class="mbtn" data-pop="hist" aria-expanded="false"><svg><use href="#i-history"/></svg>History<span class="cnt" data-cnt="hist"></span></button>
     <button type="button" class="mbtn" data-sheet="climate"><svg><use href="#i-wave"/></svg>Climate</button>
+    <button type="button" class="mbtn" data-sheet="losses"><svg><use href="#i-loss"/></svg>Losses</button>
     <button type="button" class="mbtn" data-pop="exposure" aria-expanded="false"><svg><use href="#i-exposure"/></svg>Exposure<svg class="lock"><use href="#i-lock"/></svg></button>
     <button type="button" class="mbtn" data-sheet="guide"><svg><use href="#i-guide"/></svg>Guide</button>
   </nav>
@@ -69,6 +71,7 @@
     <button type="button" data-pop="hazard"><svg><use href="#i-hazard"/></svg><b>Hazards</b><span class="cnt" data-cnt="hazard"></span></button>
     <button type="button" data-pop="hist"><svg><use href="#i-history"/></svg><b>History</b><span class="cnt" data-cnt="hist"></span></button>
     <button type="button" data-sheet="climate"><svg><use href="#i-wave"/></svg><b>Climate</b></button>
+    <button type="button" data-sheet="losses"><svg><use href="#i-loss"/></svg><b>Losses</b></button>
     <button type="button" data-pop="exposure"><svg><use href="#i-exposure"/></svg><b>Exposure</b></button>
     <button type="button" data-sheet="storms"><svg><use href="#i-storm"/></svg><b>Active storms</b></button>
     <button type="button" data-sheet="guide"><svg><use href="#i-guide"/></svg><b>Guide</b></button>
@@ -174,5 +177,6 @@
 <script src="js/charts.js"></script>
 <script src="js/wind.js"></script>
 <script src="js/app.js"></script>
+<script src="js/losses.js"></script>
 </body>
 </html>

@@ -659,6 +659,7 @@
       "<h2>Data quality</h2><div id='xrQ'>" + qualityHTML(s.quality).replace(/<div class='btnrow'>[\s\S]*<\/div>$/, "") + "</div>" +
       "<h2>Under current hazards <span class='muted'>(live feeds, as of " + esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ")</span></h2><div id='xrCur'><p class='muted'>Working out…</p></div>" +
       "<h2>Historical hazards</h2><p class='muted small'>Events from the history layers that are loaded, with the years and filters set in the History menu. Change them there and the report updates.</p><div id='xrHist'><p class='muted'>Working out…</p></div>" +
+      "<h2>Past billion-dollar hurricanes along your portfolio</h2><p class='muted small'>Every U.S. billion-dollar hurricane and tropical storm since 1980 (NOAA), with your TIV within the hurricane-track distance set above of its HURDAT2 track, next to what the storm cost.</p><div id='xrLoss'><p class='muted'>Working out…</p></div>" +
       "<h2>Forecast, next 7 days</h2><div id='xrF'>" + (X.fc ? fcRowsHTML(X.fc.rows, false) : "<p class='muted'>Not checked yet. <button type='button' class='chip' id='xrFgo'>Check the GFS and ECMWF forecasts</button></p>") + "</div>" +
       "<h2>Accumulation hotspots</h2><div id='xrH'>" + (X.hot ? "<p class='muted small'>The 10 largest non-overlapping circles of " + X.hot.km + " km radius.</p>" + hotTable(false) : "<p class='muted'>Not run yet. <button type='button' class='chip' id='xrHgo'>Find the top 10 within 5 km</button></p>") + "</div>" +
       (X.scenarios.length ? "<h2>Scenarios</h2><table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th><th>Share</th><th>As it happened</th></tr></thead><tbody>" + X.scenarios.map(function (c) { return "<tr><td>" + esc(c.name) + "</td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td><td>" + pct(c.moved.tiv, s.tiv) + "</td><td class='muted'>" + (c.base ? money(c.base.tiv) + " in " + int(c.base.n) + " locations" : "") + "</td></tr>"; }).join("") + "</tbody></table>" : "") +
@@ -676,6 +677,7 @@
       if (!$("xrep")) return;
       var keep = $("xrep").parentNode, y = keep.scrollTop;
       if (runReport.full) { runReport.full = false; keep.innerHTML = A.SHEETS.xreport(); keep.scrollTop = y; }
+      runLoss();
       ["cur", "hist"].forEach(function (which) {
         var b = which === "cur" ? currentGroups() : historyGroups(), el = $(which === "cur" ? "xrCur" : "xrHist");
         REP[which] = { groups: b.groups, rows: null };
@@ -688,6 +690,55 @@
     }, 150);
   }
   A.dataHooks.push(function () { if ($("xrep")) runReport(); });
+
+  // ---------- past billion-dollar hurricanes against the portfolio (uses js/losses.js) ----------
+  var LOSS = { rows: null };
+  function lossGroups() {
+    var W = window.WXLoss; if (!W) return Promise.reject(new Error("loss record not loaded"));
+    return Promise.all([W.load(), W.tracks()]).then(function (r) {
+      var out = [];
+      r[0].events.forEach(function (e) {
+        if (!e.tracks || e.region !== "US") return;
+        var geoms = e.tracks.map(function (t) { var s2 = W.stormOf(t, r[1]); return s2 && s2.pts.length > 1 ? { type: "LineString", coordinates: s2.pts.map(function (q) { return [q[0], q[1]]; }) } : null; }).filter(Boolean);
+        if (geoms.length) out.push({ key: "loss" + e.i, e: e, geoms: geoms, km: +X.hurKm });
+      });
+      return out;
+    });
+  }
+  function figPick(e, kinds) { var f = (e.figures || []).filter(function (x) { return kinds.indexOf(x.kind) >= 0; })[0]; return f ? window.WXLoss.money(f.value, f.currency) + (f.scope && /only/i.test(f.scope) ? " <span class='muted small'>" + esc(f.scope.split(",")[0]) + "</span>" : "") : "<span class='muted'>–</span>"; }
+  function runLoss() {
+    var el = $("xrLoss"); if (!el) return;
+    lossGroups().then(function (gs) {
+      if (!gs.length) { el.innerHTML = "<p class='muted'>No hurricane tracks matched (the history data may not be built yet).</p>"; return; }
+      return ask({ type: "report", groups: gs.map(function (g) { return { key: g.key, geoms: g.geoms, km: g.km }; }), top: 3 }).then(function (r) {
+        var by = {}; r.data.forEach(function (x) { by[x.key] = x; });
+        var rows = gs.map(function (g) { return { g: g, r: by[g.key] }; }).filter(function (x) { return x.r && x.r.n > 0; }).sort(function (a, b) { return b.r.tiv - a.r.tiv; });
+        LOSS.rows = rows;
+        if (!$("xrLoss")) return;
+        $("xrLoss").innerHTML = rows.length ? "<table class='tbl xrt'><thead><tr><th>Storm</th><th>Economic (NOAA, 2024 $)</th><th>Insured (official)</th><th>Your locations</th><th>Your TIV</th><th>Share</th></tr></thead><tbody>" +
+          rows.slice(0, 25).map(function (x) {
+            var e = x.g.e;
+            return "<tr class='xrrow'><td>" + esc(e.name) + "</td><td>" + figPick(e, ["economic"]) + "</td><td>" + figPick(e, ["insured", "insured_paid"]) + "</td><td>" + int(x.r.n) + "</td><td><b>" + money(x.r.tiv) + "</b></td><td>" + pct(x.r.tiv, X.summary.tiv) + "</td></tr>" +
+              "<tr class='xrdet' hidden><td colspan='6'>Largest: " + x.r.top.map(function (t) { return "<a href='#' data-fly='" + t.lon + "," + t.lat + "'>" + esc(t.name || t.id) + "</a> " + money(t.tiv); }).join(" · ") + "</td></tr>";
+          }).join("") + "</tbody></table>" + (rows.length > 25 ? "<p class='muted small'>And " + (rows.length - 25) + " more in the summary CSV.</p>" : "") +
+          "<p class='muted small'>Your TIV is what lay within " + esc(X.hurKm) + " km of the track, as the portfolio stands today; it is not a loss estimate. The storm figures are national totals and, for insured, the state shown.</p>"
+          : "<p class='muted'>None of your locations lie within " + esc(X.hurKm) + " km of a U.S. billion-dollar hurricane track since 1980.</p>";
+      });
+    }).catch(function (e) { if ($("xrLoss")) $("xrLoss").innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; });
+  }
+  window.WXLossLab = {
+    ready: function () { return X.loaded; },
+    one: function (e, el) {
+      if (!el || !X.loaded) return; el.innerHTML = "<p class='muted small'>Counting your locations along the track…</p>";
+      lossGroups().then(function (gs) {
+        var g = gs.filter(function (x) { return x.e === e; })[0]; if (!g) { el.innerHTML = "<p class='muted small'>No track for this storm in the history data.</p>"; return; }
+        return ask({ type: "inside", geoms: g.geoms, km: g.km }).then(function (r) {
+          var d = r.data;
+          el.innerHTML = "<p><b>Your portfolio:</b> " + int(d.n) + " locations, " + money(d.tiv) + " TIV (" + pct(d.tiv, X.summary.tiv) + ") within " + esc(g.km) + " km of the track." + (d.top.length ? "<br><span class='muted small'>Largest: " + d.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</span>" : "") + "</p>";
+        });
+      }).catch(function (er) { el.innerHTML = "<p class='muted small'>" + esc(er.message) + "</p>"; });
+    }
+  };
   document.addEventListener("change", function (e) {
     if (e.target.id === "xrKm") { X.km = +e.target.value; A.savePref("x.km", X.km); if ($("xKm")) $("xKm").value = X.km; runReport(); updateGroups(); }
     else if (e.target.id === "xrHur") { X.hurKm = +e.target.value; A.savePref("x.hurKm", X.hurKm); runReport(); }
@@ -713,6 +764,8 @@
       ["cur", "hist"].forEach(function (w) { var R = REP[w]; if (!R || !R.rows) return; var gk = {}; R.groups.forEach(function (g) { gk[g.key] = g; });
         R.rows.filter(function (r) { return r.n > 0; }).sort(function (a, b) { return b.tiv - a.tiv; }).forEach(function (r) { var g = gk[r.key]; lines.push([(w === "cur" ? "Current: " : "Historical: ") + g.section, g.hazard, g.event || "", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); }); });
       if (X.fc) X.fc.rows.filter(function (r) { return r.n > 0; }).forEach(function (r) { lines.push(["Forecast: " + r.model.toUpperCase() + " run " + X.fc.meta[r.model].run, r.label, "next 7 days", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
+      if (LOSS.rows) LOSS.rows.forEach(function (x) { var e = x.g.e, ec = (e.figures || []).filter(function (f) { return f.kind === "economic"; })[0];
+        lines.push(["Past billion-dollar hurricane within " + X.hurKm + " km of the track", e.name, ec ? "NOAA cost " + Math.round(ec.value) + " USD (2024)" : "", x.r.n, Math.round(x.r.tiv), Math.round(x.r.bldg), Math.round(x.r.cont), Math.round(x.r.bi), (x.r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       if (X.hot) X.hot.list.forEach(function (h, k) { lines.push(["Hotspot: " + X.hot.km + " km radius", "#" + (k + 1) + " at " + h.lat.toFixed(4) + ", " + h.lon.toFixed(4), h.top[0] ? h.top[0].city || "" : "", h.n, Math.round(h.tiv), Math.round(h.bldg), Math.round(h.cont), Math.round(h.bi), (h.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       X.scenarios.forEach(function (c) { var m = c.moved; lines.push(["Scenario", c.name, "", m.n, Math.round(m.tiv), Math.round(m.bldg || 0), Math.round(m.cont || 0), Math.round(m.bi || 0), (m.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       if (X.summary.quality && X.summary.quality.n) X.summary.quality.flags.forEach(function (f) { lines.push(["Data quality", f.label, "", f.n, Math.round(f.tiv), "", "", "", (f.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });

@@ -85,3 +85,9 @@ Run once by hand after uploading, then they run on their own:
 - Actions > hist-data > Run workflow (mode full). Downloads the SPC report database and this year's daily reports, and HURDAT2 with ENSO phases. About 10 to 20 minutes the first time. Log ends with "done: N years" and "done: N storms; US hurricane landfall every ... yr".
 - Actions > enso > Run workflow. Log ends with the CPC alert status and the current issue month.
 Wildfire perimeters and CPC seasonal outlooks load straight from NIFC and NOAA map services; nothing to run.
+
+## 10. Loss data (v0.10)
+
+The Losses menu works as soon as the files are uploaded: its event list is data/losses/events.json, built from NOAA's archive and scripts/losses/curated.json. To refresh it after editing curated.json: `python scripts/losses/build_events.py --out data/losses/events.json`, then upload the new file.
+County damage and flood claims (point report and NFIP figures on events) come from a workflow. Run it once by hand, then it runs on the 3rd of each month:
+- Actions > losses > Run workflow. Downloads NWS Storm Events since 1996 and every NFIP claim from OpenFEMA. About 30 to 90 minutes the first time. The log ends with `done:` and the number of states and NFIP events. Tick "Storm Events only" for a quicker first try.
