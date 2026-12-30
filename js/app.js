@@ -149,6 +149,50 @@
     map.addSource("underlay", { type: "raster", tiles: [b.underlay], tileSize: 256, maxzoom: b.underlayMaxzoom, attribution: b.underlayAttribution });
     map.addLayer({ id: "underlay", type: "raster", source: "underlay" }, first ? first.id : undefined);
   }
+  // Map labels in the site's own style: cities in title case with clear sizes by importance, states and
+  // provinces as spaced small capitals in the brand lavender, soft borders. Only layers that exist are touched,
+  // and only Noto Sans Regular and Bold are used (the two fonts the map server is known to provide).
+  function polishLabels() {
+    if (usingFallback) return;
+    var light = state.base === "light";
+    var ink = light ? "#1d1730" : "#f1edff", ink2 = light ? "#3a3152" : "#d8d0f2", ink3 = light ? "#5d5375" : "#aea2cc";
+    var halo = light ? "rgba(255,255,255,0.92)" : "rgba(7,6,12,0.88)", lav = light ? "rgba(98,52,170,0.62)" : "rgba(196,163,255,0.62)";
+    var Z = function (a) { return ["interpolate", ["linear"], ["zoom"]].concat(a); };
+    var spec = {
+      place_country_major: { font: "Bold", size: Z([2, 11, 4, 14, 6, 16]), color: light ? "rgba(29,23,48,0.75)" : "rgba(241,237,255,0.78)", upper: true, spacing: 0.14 },
+      place_country_minor: { font: "Bold", size: Z([2, 10, 6, 14]), color: light ? "rgba(29,23,48,0.7)" : "rgba(241,237,255,0.7)", upper: true, spacing: 0.12 },
+      place_country_other: { font: "Bold", size: Z([2, 9, 6, 12]), color: light ? "rgba(29,23,48,0.65)" : "rgba(241,237,255,0.62)", upper: true, spacing: 0.1 },
+      place_state: { font: "Regular", size: Z([3, 9.5, 6, 12.5, 8, 14]), color: lav, upper: true, spacing: 0.22, halo: 0.6 },
+      place_city_large: { font: "Bold", size: Z([3, 12, 6, 15, 10, 19]), color: ink },
+      place_city: { font: "Regular", size: Z([4, 11, 8, 14, 12, 17]), color: ink2 },
+      place_town: { font: "Regular", size: Z([6, 10.5, 10, 13, 14, 16]), color: ink2 },
+      place_village: { font: "Regular", size: Z([9, 10.5, 14, 14]), color: ink3 },
+      place_suburb: { font: "Regular", size: Z([10, 10.5, 15, 14]), color: ink3, upper: true, spacing: 0.08 },
+      place_other: { font: "Regular", size: Z([10, 10, 15, 13]), color: ink3 },
+      water_name: { font: "Regular", size: Z([2, 10, 8, 13]), color: light ? "rgba(52,92,140,0.8)" : "rgba(130,160,210,0.7)", spacing: 0.12, halo: 0 }
+    };
+    Object.keys(spec).forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      var o = spec[id];
+      map.setLayoutProperty(id, "text-font", ["Noto Sans " + o.font]);
+      map.setLayoutProperty(id, "text-size", o.size);
+      map.setLayoutProperty(id, "text-transform", o.upper ? "uppercase" : "none");
+      map.setLayoutProperty(id, "text-letter-spacing", o.spacing || 0.01);
+      map.setPaintProperty(id, "text-color", o.color);
+      map.setPaintProperty(id, "text-halo-color", halo);
+      map.setPaintProperty(id, "text-halo-width", o.halo != null ? o.halo : 1.4);
+      map.setPaintProperty(id, "text-halo-blur", 0.4);
+    });
+    var lines = { boundary_state: { c: light ? "rgba(98,52,170,0.32)" : "rgba(190,160,255,0.30)", w: Z([3, 0.6, 8, 1.2]), d: [3, 2] },
+      "boundary_country_z0-4": { c: light ? "rgba(29,23,48,0.45)" : "rgba(214,196,255,0.5)", w: Z([0, 0.8, 4, 1.3]) },
+      "boundary_country_z5-": { c: light ? "rgba(29,23,48,0.45)" : "rgba(214,196,255,0.5)", w: Z([5, 1.3, 10, 2]) } };
+    Object.keys(lines).forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      var o = lines[id];
+      map.setPaintProperty(id, "line-color", o.c); map.setPaintProperty(id, "line-width", o.w);
+      if (o.d) map.setPaintProperty(id, "line-dasharray", o.d);
+    });
+  }
   var anchor = null;       // first label layer: our overlays go beneath it
   var styleReady = false;  // no layer calls until the base style has loaded
 
@@ -156,6 +200,7 @@
     state.rs = {}; styleReady = true; clearTimeout(baseTimer);
     if (!usingFallback) setHealth("basemaps", "ok", state.base + " loaded");
     try { applyBaseExtras(); } catch (e) { if (window.console) console.warn("[UziWx] base map extras failed:", e.message); }
+    try { polishLabels(); } catch (e) { if (window.console) console.warn("[UziWx] label styling failed:", e.message); }
     var layers = map.getStyle().layers || [];
     var sym = layers.filter(function (l) { return l.type === "symbol" || l.id === "base_labels"; })[0];
     anchor = sym ? sym.id : undefined;
@@ -1057,7 +1102,15 @@
     if (pr.sheet) setTimeout(function () { openSheet(pr.sheet); }, 900);
   }
   var sq = $("placeQ"), sdrop = $("searchDrop"), sTimer = null, sResults = [], sSel = -1;
-  function closeSearch() { sdrop.hidden = true; sSel = -1; }
+  function closeSearch() { sdrop.hidden = true; sSel = -1; document.body.classList.remove("searching"); }
+  function fitDrop() {
+    // Keep the list inside the space between the search bar and the timeline (or the header on phones).
+    var bar = $("searchBar").getBoundingClientRect(), tb = $("timebar").getBoundingClientRect(), vh = window.innerHeight;
+    var below = bar.bottom < vh / 2;
+    var hd = document.querySelector("header"), top = hd ? hd.getBoundingClientRect().bottom : 60;
+    var room = below ? (tb.height ? tb.top : vh - 40) - bar.bottom - 16 : bar.top - top - 16;
+    sdrop.style.maxHeight = Math.max(160, room) + "px";
+  }
   function renderDrop(results, note) {
     sResults = results || []; sSel = -1;
     var h = "";
@@ -1071,7 +1124,7 @@
       h += "<p class='slabel'>Quick views</p><div class='presets'>" + PRESETS.map(function (p) {
         return "<button type='button' class='preset' data-preset='" + p.id + "'><b>" + esc(p.name) + "</b><span>" + esc(p.desc) + "</span></button>"; }).join("") + "</div>";
     }
-    sdrop.innerHTML = h; sdrop.hidden = false;
+    sdrop.innerHTML = h; sdrop.hidden = false; document.body.classList.add("searching"); fitDrop();
   }
   function goPlace(r) {
     closeSearch(); sq.blur();
@@ -1360,6 +1413,7 @@
           "The bar at the bottom drives every timed layer together: radar, satellite, models and cyclone tracks. Ticks show hours and days; the marker shows now.",
           "<b>Now</b> returns to live. Turning on a model layer stretches the timeline out to 7 days.",
           "The small <b>1×</b> button sets loop speed (half to 4 times) and what the loop covers: the whole timeline, the past only, or the next 24 hours. Upcoming model frames load ahead so loops stay smooth.",
+          "The <b>▾</b> button at the right end shrinks the timeline to a small pill (play, time and Now) so it covers less of the map; <b>▴</b> brings it back. The setting is remembered.",
           "The <b>clock button</b> opens the archive: choose a date and time back to 1995 (or a famous event) and the timeline becomes 12 hours either side. The bar turns gold while you are in the past. Live-only layers such as alerts hide there."]) +
         sec("Point report", [
           "Click anywhere without a shape under the cursor. You get the 7-day forecast, each day ranked against 1991 to 2020 (red unusually warm, blue unusually cold).",
@@ -1712,6 +1766,16 @@
     state.playing = setInterval(tick, Math.round(900 / state.loop.speed));
   }
   $("playBtn").addEventListener("click", function () { if (state.playing) { stop(); return; } prefetch(state.idx); startPlay(); });
+  // Compact timeline: collapses to play, time and Now; remembered in this browser.
+  function setMini(on) {
+    document.body.classList.toggle("tb-mini", on);
+    var b = $("tbMin"); b.setAttribute("aria-pressed", on); b.title = on ? "Full timeline" : "Compact timeline"; b.setAttribute("aria-label", on ? "Show the full timeline" : "Make the timeline compact");
+    try { localStorage.setItem("wx.tbmini", on ? "1" : "0"); } catch (e) { /* private mode */ }
+    if (on) { $("archBox").hidden = true; $("loopBox").hidden = true; }
+  }
+  $("tbMin").addEventListener("click", function () { setMini(!document.body.classList.contains("tb-mini")); });
+  try { if (localStorage.getItem("wx.tbmini") === "1") setMini(true); } catch (e) { /* private mode */ }
+  window.addEventListener("resize", function () { if (!sdrop.hidden) fitDrop(); });
   function renderLoopCtl() {
     var b = $("loopBtn"); if (!b) return;
     b.textContent = state.loop.speed + "×" + (state.loop.range === "past" ? " · past" : state.loop.range === "24h" ? " · 24 h" : "");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 (2026-12-29)
+- The search list now fits between the search bar and the timeline (or the header on phones), sits above everything else, and the timeline fades back while it is open.
+- Map labels restyled: cities in title case sized by importance with a soft dark halo, states and provinces as spaced lavender small capitals, bolder country names, quieter water names, and softer dashed state borders (dark, light and Blue Marble bases).
+- Compact timeline: the ▾ button shrinks the timeline to play, time and Now; ▴ restores it. Remembered in the browser.
+
 ## 0.4.5 (2026-12-29)
 Usability and models.
 - Place search at the top of the map (place names, postcodes or lat, lon; press / to jump there), with saved places (☆ in a point report) kept in the browser.
