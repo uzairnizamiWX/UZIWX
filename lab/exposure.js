@@ -118,7 +118,7 @@
       (s.splitKnown ? splitBar(s) : "<p class='muted small'>No building, contents and BI split in this file: totals only.</p>") +
       "<div class='xtwo'><div><h4>Construction</h4>" + topList(s.cons, s.tiv) + "</div><div><h4>Occupancy</h4>" + topList(s.occ, s.tiv) + "</div></div>" +
       (s.ctry.length > 1 || (s.ctry[0] && s.ctry[0][0] !== "Unknown") ? "<div class='xtwo'><div><h4>Country</h4>" + topList(s.ctry, s.tiv) + "</div><div><h4>Largest locations</h4><ul class='xlist'>" + s.top.map(function (t) { return "<li><span title='" + esc(t.name || t.id) + "'>" + esc(t.name || t.id) + "</span><b>" + money(t.tiv) + "</b><em>" + esc([t.city, t.ctry].filter(function (x) { return x && x !== "Unknown"; }).join(", ")) + "</em></li>"; }).join("") + "</ul></div></div>" : "") +
-      "<div class='cmpctl'><label>Colour by <select id='xColour' class='insel'>" + [["tiv", "TIV"], ["cons", "Construction"], ["occ", "Occupancy"], ["year", "Year built"]].concat(X.fc ? [["fg", "Forecast peak gust"], ["fr", "Forecast wettest 24 h"]] : []).concat(s.quality && s.quality.n ? [["q", "Data quality issues"]] : []).map(function (o) { return "<option value='" + o[0] + "'" + (X.colour === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+      "<div class='cmpctl'><label>Colour by <select id='xColour' class='insel'>" + [["tiv", "TIV"], ["cons", "Construction"], ["occ", "Occupancy"], ["year", "Year built"]].concat(X.fz ? [["fz", "FEMA flood zone"]] : []).concat(X.fc ? [["fg", "Forecast peak gust"], ["fr", "Forecast wettest 24 h"]] : []).concat(s.quality && s.quality.n ? [["q", "Data quality issues"]] : []).map(function (o) { return "<option value='" + o[0] + "'" + (X.colour === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
       "<label>Around point events (storm reports, quakes, fires) <select id='xKm' class='insel'>" + [5, 15, 25, 50, 100].map(function (k) { return "<option value='" + k + "'" + (+X.km === k ? " selected" : "") + ">" + k + " km</option>"; }).join("") + "</select></label>" +
       "<label class='chk'><input type='checkbox' id='xShow'" + (X.show ? " checked" : "") + "> Show locations on the map</label></div>" +
       "<details class='xsec' open><summary>Under hazards now</summary><div id='xDash'><p class='muted small'>Checking live warnings, outlooks and reports…</p></div>" +
@@ -127,6 +127,7 @@
       "<details class='xsec' id='xFsec'><summary>Forecast, next 7 days</summary><div id='xF'><p class='muted small'>Peak gust and the wettest 24 hours at every location in North America, from our latest GFS and ECMWF runs, with the rain ranked as a NOAA Atlas 14 return period where it applies (US).</p><button type='button' class='chip' id='xFgo'>Check the GFS and ECMWF forecasts</button></div></details>" +
       "<details class='xsec' id='xHsec'><summary>Accumulation hotspots</summary><div id='xH'><p class='muted small'>The largest TIV inside any circle of the chosen radius, the way concentration is checked for fire-following, terrorism or a single large event.</p>" +
       "<div class='btnrow'><select class='insel' id='xHkm'>" + [1, 5, 25].map(function (k) { return "<option value='" + k + "'" + (+X.hotKm === k ? " selected" : "") + ">" + k + " km radius</option>"; }).join("") + "</select><button type='button' class='chip' id='xHgo'>Find the top 10</button></div><div id='xHlist'></div></div></details>" +
+      "<details class='xsec' id='xZsec'" + (X.fz ? " open" : "") + "><summary>FEMA flood zones (US)" + (X.fz ? " <span class='xbadge'>" + Math.round(X.fz.checked / Math.max(1, X.fz.us) * 100) + "%</span>" : "") + "</summary><div id='xZ'>" + floodPanelHTML() + "</div></details>" +
       "<details class='xsec' id='xSsec'><summary>Scenarios" + (X.scenarios.length ? " <span class='xbadge'>" + X.scenarios.length + "</span>" : "") + "</summary><div id='xS'>" + scenariosHTML() + "</div></details>";
     $("xSum").hidden = false; $("xDrop").hidden = true; document.querySelector(".xsample").hidden = true;
     if ($("xCols")) $("xCols").addEventListener("click", function () { showMapping(X.mapping || {}); });
@@ -145,7 +146,8 @@
   // Forecast, hotspots and scenarios belong to one portfolio: a new file or a clear starts them again.
   function resetExtras() {
     X.fc = null; X.hot = null; X.scenarios = []; SC = null; card.hidden = true;
-    if (/^(fg|fr|q)$/.test(X.colour)) X.colour = "tiv";
+    if (/^(fg|fr|q|fz)$/.test(X.colour)) X.colour = "tiv";
+    X.fz = null; FZRUN.stop = true;
     ["x_hot_f", "x_hot_l", "x_hot_t", "x_scn_f", "x_scn_l", "x_scn_c"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
     ["x_hot", "x_hotp", "x_scn"].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
   }
@@ -170,6 +172,7 @@
     if (X.colour === "fg") return ["step", ["coalesce", ["get", "fg"], -1], "#3a3550", 0, "#6b6385", 40, "#ffd34d", 58, "#ff8a1a", 74, "#ff3b3b"];
     if (X.colour === "fr") return ["step", ["coalesce", ["get", "fr"], -1], "#3a3550", 0, "#6b6385", 2, "#7fc7ff", 4, "#2f7bff", 8, "#c44dff"];
     if (X.colour === "q") return ["case", ["==", ["coalesce", ["get", "q"], 0], 0], "#4a4560", "#ff3b3b"];
+    if (X.colour === "fz") return ["match", ["coalesce", ["get", "fz"], 0]].concat(FZ_COL.reduce(function (a, c, k) { return k ? a.concat([k, c[0]]) : a; }, [])).concat(["#26232f"]);
     return ["interpolate", ["linear"], ["get", "r"], 0, "#c4a3ff", 0.15, "#b45cff", 0.4, "#ff7ab8", 1, "#fff2a8"];
   }
   function ensureLayers() {
@@ -225,6 +228,7 @@
     else if (X.colour === "tiv") h += "<div class='xramp pt'></div><div class='xrampk'><span>smaller</span><span>larger TIV</span></div>";
     else if (X.colour === "fg") h += [["#ff3b3b", "74 mph or more"], ["#ff8a1a", "58 to 73 mph"], ["#ffd34d", "40 to 57 mph"], ["#6b6385", "under 40 mph"], ["#3a3550", "outside the model area"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("") + "<div class='muted'>" + esc((X.fcModel || "gfs").toUpperCase()) + " peak gust, next 7 days</div>";
     else if (X.colour === "fr") h += [["#c44dff", "8 in or more"], ["#2f7bff", "4 to 8 in"], ["#7fc7ff", "2 to 4 in"], ["#6b6385", "under 2 in"], ["#3a3550", "outside the model area"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("") + "<div class='muted'>" + esc((X.fcModel || "gfs").toUpperCase()) + " wettest 24 h, next 7 days</div>";
+    else if (X.colour === "fz") h += FZ_COL.slice(1).filter(function (c, k) { return !X.fz || X.fz.rows[k].n; }).map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + esc(c[1]) + "</div>"; }).join("") + "<div><i style='background:#26232f'></i>not checked or outside the US</div>";
     else if (X.colour === "q") h += "<div><i style='background:#ff3b3b'></i>has a data-quality issue</div><div><i style='background:#4a4560'></i>no issue found</div>";
     else if (X.colour === "year") h += [["#ff5a5f", "before 1950"], ["#ffd34d", "1950 to 1979"], ["#4fb3e8", "1980 to 1999"], ["#3ccf8e", "2000 on"], ["#8a7fa6", "unknown"]].map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join("");
     else { var top = X.colour === "cons" ? s.cons : s.occ; h += top.map(function (t, k) { return "<div><i style='background:" + PAL[k % PAL.length] + "'></i>" + esc(t[0]) + "</div>"; }).join("") + "<div><i style='background:#8a7fa6'></i>other</div>"; }
@@ -434,6 +438,86 @@
     if (b) { X.fcModel = b.getAttribute("data-fcm"); A.savePref("x.fcModel", X.fcModel); ask({ type: "viewModel", model: X.fcModel }).then(function () { X.mode = ""; refreshView(true); renderForecastPanel(); renderLegend(); }); return; }
     if (e.target.id === "xFcol") { X.colour = "fg"; A.savePref("x.colour", X.colour); if ($("xColour")) $("xColour").value = "fg"; paint(); renderLegend(); return; }
     if (e.target.id === "xFdl") { var bt = e.target; bt.textContent = "Preparing…"; ask({ type: "forecastCsv" }).then(function (r) { save(r.blob, slug() + "-forecast-7-days.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
+  });
+
+
+  // ---------- FEMA flood zones (US): zone shapes per 0.02-degree square, via the Worker ----------
+  var FZ_COL = [null, ["#0b3d91", "V, VE: coastal high hazard"], ["#d6304b", "Regulatory floodway (in AE)"], ["#2f7bff", "AE: 1%, base flood elevation set"], ["#5aa9ff", "A: 1%, no base flood elevation"],
+    ["#7fc7ff", "AO: 1%, shallow sheet flow"], ["#9fd8ff", "AH: 1%, shallow ponding"], ["#64d2c8", "AR, A99: 1%, levee being restored or built"], ["#ffb020", "Shaded X (old B): 0.2% annual chance"],
+    ["#ffd34d", "X behind a levee"], ["#6b6385", "Unshaded X (old C): minimal hazard"], ["#a99cc4", "D: undetermined"], ["#4fb3e8", "Open water"], ["#3a3550", "Not mapped by FEMA"]];
+  var FZRUN = { busy: false, stop: false };
+  function floodPanelHTML() {
+    var why = "<p class='muted small'>Looks up FEMA's effective flood zone (National Flood Hazard Layer) for each US location, largest TIV first. The site asks FEMA, through its own Worker, for the zone shapes in each 2 km square that holds locations: only the square's grid numbers are sent, never a location's coordinates, names or values.</p>";
+    if (FZRUN.busy) return why + "<p id='xZprog' class='muted small'>" + esc(FZRUN.note || "Starting…") + "</p><button type='button' class='chip' id='xZstop'>Stop</button>";
+    var sel = "<select class='insel' id='xZn'>" + [[400, "400 squares (about 1 to 2 minutes)"], [2000, "2,000 squares (about 5 to 10 minutes)"], [1e9, "every square (can take an hour or more)"]].map(function (o) { return "<option value='" + o[0] + "'" + (FZRUN.n === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
+    if (!X.fz) return why + "<div class='btnrow'>" + sel + "<button type='button' class='chip' id='xZgo'>Check flood zones</button></div>" + (FZRUN.err ? "<p class='muted small'>" + esc(FZRUN.err) + "</p>" : "");
+    var z = X.fz, sf = z.rows.filter(function (r) { return r.sfha; }).reduce(function (a, r) { return [a[0] + r.n, a[1] + r.tiv]; }, [0, 0]);
+    return "<p class='muted small'>" + int(z.checked) + " of " + int(z.us) + " US locations checked (" + int(z.done) + " of " + int(z.tiles) + " squares, largest TIV first).</p>" +
+      "<p><b>" + int(sf[0]) + " locations, " + money(sf[1]) + "</b> in the Special Flood Hazard Area (A and V zones, 1% annual chance), " + pct(sf[1], z.tivChecked) + " of the TIV checked.</p>" +
+      "<ul class='xqlist'>" + z.rows.filter(function (r) { return r.n; }).map(function (r) { return "<li><span><i class='ldot' style='background:" + FZ_COL[r.cat][0] + "'></i>" + esc(FZ_COL[r.cat][1]) + "</span><b>" + int(r.n) + "</b><em>" + money(r.tiv) + "</em></li>"; }).join("") + "</ul>" +
+      "<div class='btnrow'>" + (z.done < z.tiles ? sel + "<button type='button' class='chip' id='xZmore'>Check more</button>" : "") + "<button type='button' class='chip' id='xZcol'>Colour by flood zone</button><button type='button' class='chip' id='xZdl'>Locations with zones (CSV)</button></div>" +
+      (FZRUN.err ? "<p class='muted small'>" + esc(FZRUN.err) + "</p>" : "");
+  }
+  function floodReportHTML() {
+    if (!X.fz) return "<p class='muted'>Not checked yet. <button type='button' class='chip' id='xrZgo'>Check flood zones</button></p>";
+    var z = X.fz, rows = z.rows.filter(function (r) { return r.n; }), sf = rows.filter(function (r) { return r.sfha; });
+    var sum = function (a, k) { return a.reduce(function (s2, r) { return s2 + r[k]; }, 0); };
+    return "<p class='muted small'>FEMA's effective flood zones for " + int(z.checked) + " of " + int(z.us) + " US locations (" + pct(z.tivChecked, z.tivUS) + " of US TIV), largest TIV first. Locations outside the US are not covered by FEMA.</p>" +
+      "<table class='tbl xrt'><thead><tr><th>Flood zone</th><th>Locations</th><th>TIV</th><th>Share of checked</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
+      "<tr class='xrrow'><td><b>Special Flood Hazard Area (all A and V zones)</b></td><td><b>" + int(sum(sf, "n")) + "</b></td><td><b>" + money(sum(sf, "tiv")) + "</b></td><td>" + pct(sum(sf, "tiv"), z.tivChecked) + "</td><td class='muted'>" + money(sum(sf, "bldg")) + " · " + money(sum(sf, "cont")) + " · " + money(sum(sf, "bi")) + "</td></tr><tr class='xrdet' hidden><td colspan='5'></td></tr>" +
+      rows.map(function (r) {
+        return "<tr class='xrrow'><td><i class='ldot' style='background:" + FZ_COL[r.cat][0] + "'></i>" + esc(r.label) + "</td><td>" + int(r.n) + "</td><td>" + money(r.tiv) + "</td><td>" + pct(r.tiv, z.tivChecked) + "</td><td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td></tr>" +
+          "<tr class='xrdet' hidden><td colspan='5'>Largest: " + r.top.map(function (t) { return "<a href='#' data-fly='" + t.lon + "," + t.lat + "'>" + esc(t.name || t.id) + "</a> " + money(t.tiv); }).join(" · ") + "</td></tr>";
+      }).join("") + "</tbody></table><div class='btnrow'>" + (z.done < z.tiles ? "<button type='button' class='chip' id='xrZgo'>Check the next 400 squares</button>" : "") + "<button type='button' class='chip' id='xZdl'>Locations with flood zones (CSV)</button></div>" +
+      "<p class='muted small'>Source: FEMA National Flood Hazard Layer, effective maps only. A location is placed by its coordinates, so geocoding error near a zone boundary matters; FEMA's maps are not a flood risk score and leave out areas with no digital map (shown as not mapped).</p>";
+  }
+  function renderFlood() { var z = $("xZ"); if (z) z.innerHTML = floodPanelHTML(); var sm = $("xZsec"); if (sm && X.fz) sm.open = true; if ($("xrep")) { runReport.full = true; runReport(); } }
+  function esriToPolys(j) {
+    return (j.features || []).filter(function (f) { return f.geometry && f.geometry.rings && f.geometry.rings.length; }).map(function (f) {
+      var a = f.attributes || {}; return { zone: a.FLD_ZONE || a.fld_zone, sub: a.ZONE_SUBTY || a.zone_subty, rings: f.geometry.rings };
+    });
+  }
+  function fetchSquare(t) {
+    var polys = [], o = 0;
+    var page = function () {
+      return fetch("/api/nfhl?x=" + t.x + "&y=" + t.y + "&o=" + o).then(function (r) { if (!r.ok) throw new Error("FEMA flood map service did not answer (" + r.status + ")"); return r.json(); }).then(function (j) {
+        if (j.error) throw new Error("FEMA flood map service: " + (j.error.message || j.error));
+        polys = polys.concat(esriToPolys(j));
+        if ((j.exceededTransferLimit || (j.features || []).length === 1000) && o < 20000) { o += 1000; return page(); }
+        return { x: t.x, y: t.y, polys: polys };
+      });
+    };
+    return page();
+  }
+  function runFlood(maxSquares) {
+    if (FZRUN.busy) return;
+    FZRUN = { busy: true, stop: false, note: "Finding the squares that hold US locations…", err: "", n: FZRUN.n };
+    renderFlood();
+    ask({ type: "floodTiles" }).then(function (r) {
+      var d = r.data, todo = d.todo.slice(0, maxSquares), done = 0, bad = 0, batch = [], i = 0;
+      if (!d.us) { FZRUN.busy = false; FZRUN.err = "No locations in the United States or its territories, so there is nothing for FEMA's maps to check."; renderFlood(); return; }
+      var note = function () { FZRUN.note = "Checked " + done + " of " + todo.length + " squares" + (bad ? ", " + bad + " failed" : "") + "…"; var p = $("xZprog"); if (p) p.textContent = FZRUN.note; };
+      var flush = function () { if (!batch.length) return Promise.resolve(); var b = batch; batch = []; return ask({ type: "floodAssign", tiles: b }); };
+      var worker = function () {
+        if (FZRUN.stop || i >= todo.length) return Promise.resolve();
+        var t = todo[i++];
+        return fetchSquare(t).then(function (sq) { batch.push(sq); done++; }, function (e) { bad++; FZRUN.err = e.message; }).then(function () { note(); return batch.length >= 25 ? flush() : null; }).then(worker);
+      };
+      return Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]).then(flush).then(function () { return ask({ type: "floodRows" }); }).then(function (r2) {
+        var z = r2.data; FZRUN.busy = false;
+        if (z && z.checked) X.fz = z;
+        if (bad && !(z && z.checked)) FZRUN.err = "No squares could be checked: " + FZRUN.err;
+        else if (bad) FZRUN.err = bad + " squares could not be checked (" + FZRUN.err + "); run the check again later to fill them in.";
+        renderSummary(); X.mode = ""; refreshView(true); renderFlood();
+      });
+    }).catch(function (e) { FZRUN.busy = false; FZRUN.err = e.message; renderFlood(); });
+  }
+  document.addEventListener("click", function (e) {
+    var id = e.target.id;
+    if (id === "xZgo" || id === "xZmore") { var nsel = $("xZn"); FZRUN.n = nsel ? +nsel.value : 400; runFlood(FZRUN.n); }
+    else if (id === "xZstop") { FZRUN.stop = true; }
+    else if (id === "xZcol") { X.colour = "fz"; A.savePref("x.colour", X.colour); if ($("xColour")) $("xColour").value = "fz"; paint(); renderLegend(); }
+    else if (id === "xZdl") { var bt = e.target; bt.textContent = "Preparing…"; ask({ type: "floodCsv" }).then(function (r) { save(r.blob, slug() + "-fema-flood-zones.csv"); bt.textContent = int(r.rows) + " rows saved"; }); }
   });
 
   // ---------- accumulation hotspots ----------
@@ -659,6 +743,7 @@
       "<h2>Data quality</h2><div id='xrQ'>" + qualityHTML(s.quality).replace(/<div class='btnrow'>[\s\S]*<\/div>$/, "") + "</div>" +
       "<h2>Under current hazards <span class='muted'>(live feeds, as of " + esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ")</span></h2><div id='xrCur'><p class='muted'>Working out…</p></div>" +
       "<h2>Historical hazards</h2><p class='muted small'>Events from the history layers that are loaded, with the years and filters set in the History menu. Change them there and the report updates.</p><div id='xrHist'><p class='muted'>Working out…</p></div>" +
+      "<h2>FEMA flood zones</h2><div id='xrZ'>" + floodReportHTML() + "</div>" +
       "<h2>Past billion-dollar hurricanes along your portfolio</h2><p class='muted small'>Every U.S. billion-dollar hurricane and tropical storm since 1980 (NOAA), with your TIV within the hurricane-track distance set above of its HURDAT2 track, next to what the storm cost.</p><div id='xrLoss'><p class='muted'>Working out…</p></div>" +
       "<h2>Forecast, next 7 days</h2><div id='xrF'>" + (X.fc ? fcRowsHTML(X.fc.rows, false) : "<p class='muted'>Not checked yet. <button type='button' class='chip' id='xrFgo'>Check the GFS and ECMWF forecasts</button></p>") + "</div>" +
       "<h2>Accumulation hotspots</h2><div id='xrH'>" + (X.hot ? "<p class='muted small'>The 10 largest non-overlapping circles of " + X.hot.km + " km radius.</p>" + hotTable(false) : "<p class='muted'>Not run yet. <button type='button' class='chip' id='xrHgo'>Find the top 10 within 5 km</button></p>") + "</div>" +
@@ -752,6 +837,7 @@
     var dl = t.closest && t.closest("[data-xdl]"); if (dl) download(dl.getAttribute("data-xdl"), dl);
     if (t.id === "xrFgo") { t.textContent = "Checking…"; t.disabled = true; runForecast(); }
     if (t.id === "xrHgo") { t.textContent = "Searching…"; runHotspots(5); }
+    if (t.id === "xrZgo") { t.textContent = "Checking…"; t.disabled = true; runFlood(400); }
   });
   function save(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
   function slug() { var f = X.summary.kind === "sample" ? "atmorisk-sample-" + X.summary.n : (X.summary.file || "portfolio").replace(/\.[a-z]+$/i, ""); return f.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60).toLowerCase() + "-exposure-" + new Date().toISOString().slice(0, 10); }
@@ -764,6 +850,7 @@
       ["cur", "hist"].forEach(function (w) { var R = REP[w]; if (!R || !R.rows) return; var gk = {}; R.groups.forEach(function (g) { gk[g.key] = g; });
         R.rows.filter(function (r) { return r.n > 0; }).sort(function (a, b) { return b.tiv - a.tiv; }).forEach(function (r) { var g = gk[r.key]; lines.push([(w === "cur" ? "Current: " : "Historical: ") + g.section, g.hazard, g.event || "", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); }); });
       if (X.fc) X.fc.rows.filter(function (r) { return r.n > 0; }).forEach(function (r) { lines.push(["Forecast: " + r.model.toUpperCase() + " run " + X.fc.meta[r.model].run, r.label, "next 7 days", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
+      if (X.fz) X.fz.rows.forEach(function (r) { if (r.n) lines.push(["FEMA flood zone (" + int(X.fz.checked) + " of " + int(X.fz.us) + " US locations checked)", r.label, r.sfha ? "Special Flood Hazard Area" : "", r.n, Math.round(r.tiv), Math.round(r.bldg), Math.round(r.cont), Math.round(r.bi), (r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       if (LOSS.rows) LOSS.rows.forEach(function (x) { var e = x.g.e, ec = (e.figures || []).filter(function (f) { return f.kind === "economic"; })[0];
         lines.push(["Past billion-dollar hurricane within " + X.hurKm + " km of the track", e.name, ec ? "NOAA cost " + Math.round(ec.value) + " USD (2024)" : "", x.r.n, Math.round(x.r.tiv), Math.round(x.r.bldg), Math.round(x.r.cont), Math.round(x.r.bi), (x.r.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });
       if (X.hot) X.hot.list.forEach(function (h, k) { lines.push(["Hotspot: " + X.hot.km + " km radius", "#" + (k + 1) + " at " + h.lat.toFixed(4) + ", " + h.lon.toFixed(4), h.top[0] ? h.top[0].city || "" : "", h.n, Math.round(h.tiv), Math.round(h.bldg), Math.round(h.cont), Math.round(h.bi), (h.tiv / X.summary.tiv).toFixed(6)].map(q).join(",")); });

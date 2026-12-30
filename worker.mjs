@@ -155,6 +155,53 @@ function gdacs(request, url, ctx) {
     (b) => /"features"/.test(b));
 }
 
+// ---------- FEMA National Flood Hazard Layer ----------
+// /api/nfhl?x=..&y=..&o=.. returns FEMA's flood hazard zones (layer 28) that touch one square of a fixed
+// 0.02-degree grid (x, y are the square's column and row from -180, -90), 1,000 at a time from offset o.
+// Only grid squares are accepted, so the lab never sends a location's coordinates, and the answers cache well.
+// /api/nfhl/tile/z/x/y.png relays FEMA's own rendering of the zones as map tiles (zoom 12 to 18).
+const NFHL = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer";
+const FZ_STEP = 0.02;
+export function nfhlSquare(x, y) {
+  if (!(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < 18000 && y >= 0 && y < 9000)) return null;
+  const w = -180 + x * FZ_STEP, s = -90 + y * FZ_STEP, cx = w + FZ_STEP / 2, cy = s + FZ_STEP / 2;
+  const us = cy > -15 && cy < 72 && (cx < -64 || (cx > 144 && cx < 146.5));
+  return us ? [+w.toFixed(4), +s.toFixed(4), +(w + FZ_STEP).toFixed(4), +(s + FZ_STEP).toFixed(4)] : null;
+}
+function nfhl(request, url, ctx) {
+  const x = Number(url.searchParams.get("x")), y = Number(url.searchParams.get("y")), o = Number(url.searchParams.get("o") || 0);
+  const box = nfhlSquare(x, y);
+  if (!box || !(Number.isInteger(o) && o >= 0 && o <= 20000 && o % 1000 === 0)) return json({ error: "bad square" }, 400);
+  const q = new URLSearchParams({ geometry: box.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
+    outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "true", outSR: "4326", geometryPrecision: "6", maxAllowableOffset: "0.000005",
+    resultOffset: String(o), resultRecordCount: "1000", orderByFields: "OBJECTID", f: "json" });
+  return relay(request, ctx, new Request(url.origin + `/api/nfhl?x=${x}&y=${y}&o=${o}`), NFHL + "/28/query?" + q, 30 * 86400,
+    (b) => /"features"/.test(b) && !/^\s*\{\s*"error"/.test(b));
+}
+export function tileBox(z, x, y) {   // Web Mercator bounds of a map tile
+  const n = 2 ** z, R = 20037508.342789244, sz = 2 * R / n;
+  return [-R + x * sz, R - (y + 1) * sz, -R + (x + 1) * sz, R - y * sz];
+}
+async function nfhlTile(request, url, ctx) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const m = url.pathname.match(/^\/api\/nfhl\/tile\/(\d+)\/(\d+)\/(\d+)\.png$/);
+  if (!m) return json({ error: "bad tile" }, 400);
+  const z = +m[1], x = +m[2], y = +m[3];
+  if (z < 12 || z > 18 || x >= 2 ** z || y >= 2 ** z) return json({ error: "zoom 12 to 18 only" }, 400);
+  const key = new Request(url.origin + `/api/nfhl/tile/${z}/${x}/${y}.png`), cache = caches.default, hit = await cache.match(key);
+  if (hit) return hit;
+  const q = new URLSearchParams({ bbox: tileBox(z, x, y).map((v) => v.toFixed(2)).join(","), bboxSR: "3857", imageSR: "3857", size: "256,256", dpi: "96",
+    format: "png32", transparent: "true", layers: "show:28", f: "image" });
+  let up;
+  try { up = await fetch(NFHL + "/export?" + q, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } }); }
+  catch (e) { return new Response("upstream unreachable", { status: 502 }); }
+  const ok = up.ok && /^image\//.test(up.headers.get("content-type") || "");
+  const res = new Response(ok ? up.body : "flood map tile failed", { status: ok ? 200 : 502, headers: {
+    "content-type": ok ? "image/png" : "text/plain", "x-content-type-options": "nosniff", "cache-control": ok ? "public, max-age=2592000" : "no-store" } });
+  if (ok) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 // ---------- invite-only lab (/lab/), behind Cloudflare Access ----------
 // Cloudflare Access signs in visitors before a request reaches this Worker and adds a signed token
 // (Cf-Access-Jwt-Assertion). The lab is served only when that token is present, so if the Access
@@ -235,6 +282,8 @@ export default {
     if (url.pathname === "/api/dat") return dat(request, url, ctx);
     if (url.pathname === "/api/jma") return jma(request, url, ctx);
     if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
+    if (url.pathname === "/api/nfhl") return nfhl(request, url, ctx);
+    if (url.pathname.startsWith("/api/nfhl/tile/")) return nfhlTile(request, url, ctx);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });

@@ -326,6 +326,20 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "fema_nfhl",
+      "name": "FEMA National Flood Hazard Layer (flood zones)",
+      "owner": "Federal Emergency Management Agency",
+      "region": "US",
+      "kind": "arcgis",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer",
+      "refresh_sec": 0,
+      "license": "US public domain",
+      "attribution": "FEMA NFHL",
+      "docs": "https://hazards.fema.gov/femaportal/wps/portal/NFHLWMS",
+      "phase": 10,
+      "note": "Relayed and cached by the Worker: map tiles at /api/nfhl/tile/z/x/y.png (zoom 12 to 18) and zone shapes for one 0.02-degree square at /api/nfhl?x=&y= (the lab's flood zone check). Effective data only; not every FIRM has GIS data."
+    },
+    {
       "id": "basemaps",
       "name": "Base maps (OpenFreeMap, NASA GIBS)",
       "owner": "OpenFreeMap; NASA GIBS",

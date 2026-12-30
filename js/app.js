@@ -375,8 +375,8 @@
   function rids(id) { return [id + "_a", id + "_b"]; }
   function addRasterBuffer(def, k, url) {
     var sid = def.id + "_s" + k, lid = def.id + "_" + k;
-    map.addSource(sid, { type: "raster", tiles: [url], tileSize: 256, maxzoom: def.maxzoom || 22, attribution: SRC[def.src] ? SRC[def.src].attribution : "" });
-    map.addLayer({ id: lid, type: "raster", source: sid, paint: { "raster-opacity": 0, "raster-fade-duration": 0 } }, anchor);
+    map.addSource(sid, { type: "raster", tiles: [url], tileSize: 256, minzoom: def.minzoom || 0, maxzoom: def.maxzoom || 22, attribution: SRC[def.src] ? SRC[def.src].attribution : "" });
+    map.addLayer({ id: lid, type: "raster", source: sid, minzoom: def.minzoom || 0, paint: { "raster-opacity": 0, "raster-fade-duration": 0 } }, anchor);
   }
   function setRaster(def, url) {
     var rs = state.rs[def.id] || (state.rs[def.id] = { front: "a", url: {}, token: 0 });
@@ -1688,6 +1688,7 @@
         '<div class="card"><h4>Live and forecast</h4><p>TIV inside warnings, outlooks and the NHC cone; 7-day GFS and ECMWF peak gust and wettest 24 h at every location, with Atlas 14 return periods.</p></div>' +
         '<div class="card"><h4>History</h4><p>Every tornado, hail report and hurricane passage near each location.</p></div>' +
         '<div class="card"><h4>Data quality</h4><p>Locations in the sea, in the wrong country, with swapped or rounded coordinates, stacked on one point, or with odd values, flagged as the file loads.</p></div>' +
+        '<div class="card"><h4>FEMA flood zones</h4><p>Each US location placed in its FEMA flood zone (V, AE, A, shaded and unshaded X and more), with locations and TIV per zone in the report and a CSV.</p></div>' +
         '<div class="card"><h4>Scenarios and hotspots</h4><p>Move any past event or a drawn shape over the portfolio, and find the largest TIV inside any 1, 5 or 25 km circle.</p></div></div>';
     },
     climate: function () {

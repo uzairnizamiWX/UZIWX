@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0: FEMA flood zones
+
+- Map: FEMA flood zones (Hazards menu), FEMA's effective National Flood Hazard Layer drawn in FEMA's own style from zoom 13. Tiles are relayed and cached by the Worker (/api/nfhl/tile/z/x/y.png, 30 days).
+- Lab: flood zone check for every US location, largest TIV first, 400 or 2,000 squares at a time or all of them. Each location gets its zone: V and VE, regulatory floodway, AE, A, AO, AH, AR and A99, shaded X (the old Zone B), X behind a levee, unshaded X (the old Zone C), D, open water, or not mapped. Locations and TIV per zone and for the Special Flood Hazard Area as a whole, in the panel, the exposure report and the summary CSV, with a CSV of every checked location and its zone, and the map coloured by flood zone.
+- Privacy: the page asks the Worker for FEMA's zone shapes one 0.02-degree square (about 2 km) at a time, by grid number only (/api/nfhl?x=&y=). The Worker accepts nothing else, so a location's coordinates, names and values never leave the browser. Shapes are cached for 30 days.
+- Tests: Worker relay (US squares only, paging, tiles from zoom 12) and worker assignment (holes, floodway, shaded and unshaded X, not mapped, CSV).
+
 ## 0.10.0: historic disaster losses
 
 - Losses menu: weather and climate disasters and what they cost, from official sources only, for the United States, Canada, Europe and Japan. Yearly chart by peril (cost or number; click a bar to list a year), decade averages, filters by years, peril and name, and an event table with economic and insured columns. Each event opens to every figure on it, with its publisher (tagged Government or Industry body), scope and as-of date, and buttons to show it or its hurricane track on the map. CSV download of the selection with all figures and sources.

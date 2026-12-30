@@ -87,5 +87,18 @@ if (good.status !== 200 || (await good.text()) !== "labfile" || certUrl !== "htt
   console.error("lab token check wrong", good.status, certUrl, wrongAud.status, expired.status, forged.status); bad++; }
 globalThis.fetch = realFetch;
 if (acisCalls.length !== 1 || acisCalls[0][0] !== "https://data.rcc-acis.org/StnMeta" || !acisCalls[0][1].startsWith("params=")) { console.error("ACIS relay call wrong", acisCalls); bad++; }
+// FEMA flood zones: only US grid squares, offsets in steps of 1,000; upstream gets the square's box, never anything else
+let femaUrl = null;
+globalThis.fetch = async (u) => { femaUrl = String(u); return new Response('{"features":[{"attributes":{"FLD_ZONE":"AE"},"geometry":{"rings":[]}}]}', { status: 200 }); };
+const sq = (lon, lat) => `x=${Math.floor((lon + 180) / 0.02)}&y=${Math.floor((lat + 90) / 0.02)}`;
+const f1 = await go("/api/nfhl?" + sq(-82.46, 27.95), { ASSETS });
+if (f1.status !== 200 || !/geometry=-82\.46%2C27\.94%2C-82\.44%2C27\.96/.test(femaUrl) || !/NFHL\/MapServer\/28\/query/.test(femaUrl)) { console.error("nfhl query", f1.status, femaUrl); bad++; }
+for (const [q, why] of [[sq(2.35, 48.85), "Paris is not in the NFHL"], ["x=1.5&y=3", "not a whole square"], [sq(-82.46, 27.95) + "&o=500", "offset not a page"], ["x=-1&y=10", "outside the grid"]]) {
+  const r = await go("/api/nfhl?" + q, { ASSETS }); if (r.status !== 400) { console.error("nfhl should refuse:", why, r.status); bad++; }
+}
+globalThis.fetch = async (u) => { femaUrl = String(u); return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } }); };
+const t1 = await go("/api/nfhl/tile/14/4422/6880.png", { ASSETS });
+if (t1.status !== 200 || t1.headers.get("content-type") !== "image/png" || !/layers=show%3A28/.test(femaUrl) || !/bboxSR=3857/.test(femaUrl)) { console.error("nfhl tile", t1.status, femaUrl); bad++; }
+if ((await go("/api/nfhl/tile/8/40/90.png", { ASSETS })).status !== 400) { console.error("nfhl tile below zoom 12 should be refused"); bad++; }
 if (bad) process.exit(1);
 console.log("worker test passed:", checks.length, "cases");

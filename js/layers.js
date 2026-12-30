@@ -301,6 +301,11 @@
       time: { kind: "none" }, url: function () { return arcgis(NWS_MS + "/vector/rest/services/outlooks/cpc_sea_precip_outlk/MapServer", "show:0"); },
       note: "Chances of above (green) or below (brown) normal precipitation for the coming 3-month season."
     },
+    {
+      id: "nfhl", group: "hazard", name: "FEMA flood zones (US, zoom in)", src: "fema_nfhl", on: false, opacity: 0.65, minzoom: 13,
+      time: { kind: "none" }, url: function () { return "/api/nfhl/tile/{z}/{x}/{y}.png"; },
+      note: "FEMA's effective flood maps (National Flood Hazard Layer) in FEMA's own map style. Zones A, AE, AH, AO, AR and A99, and V and VE on the coast, are the 1% annual chance Special Flood Hazard Area, where flood insurance is required for federally backed mortgages. Shaded Zone X (the old Zone B) is the 0.2% annual chance area; unshaded Zone X (old Zone C) is minimal hazard. FEMA only draws the detailed zones at about 1:50,000 and closer, so zoom in to neighbourhood level. Not every county has digital maps. For a portfolio, run the flood zone check in the lab."
+    },
     { id: "nhc_storms", group: "hazard", name: "NHC active storms", src: "models_tc", on: false, opacity: 0.95, vector: true,
       note: "Current position and intensity from NHC advisories, with links to the storm page, advisory and discussion. Pair with the NHC cone layer." },
     { id: "imerg", group: "hist", name: "Precipitation normals (NASA IMERG)", src: "imerg", on: false, opacity: 0.8,

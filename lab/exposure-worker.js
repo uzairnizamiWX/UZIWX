@@ -533,6 +533,7 @@ function viewPoints(b, limit) {
     var t = tiv(i); if (feats.length >= limit || t < thr) return;
     var F = FC[VIEW_MODEL] || FC.gfs || FC.ecmwf, pr = { i: i, tiv: t, r: Math.sqrt(t / maxT), c: P.cons[i], o: P.occ[i], y: P.year[i], q: P.qf[i] };
     if (F) { pr.fg = F.gust[i] === F.gust[i] ? F.gust[i] : -1; pr.fr = F.rain[i] === F.rain[i] ? F.rain[i] : -1; }
+    if (FZ) pr.fz = FZ.cat[i];
     feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [P.lon[i], P.lat[i]] }, properties: pr });
   });
   return { total: total, shown: feats.length, fc: { type: "FeatureCollection", features: feats } };
@@ -679,6 +680,112 @@ async function forecastCsv() {
   return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: idx.length };
 }
 
+
+// ---------- FEMA flood zones (NFHL) ----------
+// Locations are grouped into fixed 0.02-degree squares. The page asks the Worker for FEMA's flood zone shapes square by
+// square (only the square's numbers leave the browser), then each location here gets the zone it falls in.
+var FZ_STEP = 0.02, FZ = null;   // FZ = { cat: Uint8Array per row (0 not checked), tiles: Map key -> rows, done: Set }
+var FZ_CATS = [null, ["VE", "V zones: coastal high hazard (1% annual chance, waves)", 1], ["FW", "Regulatory floodway (inside AE)", 1], ["AE", "AE: 1% annual chance, base flood elevation set", 1],
+  ["A", "A: 1% annual chance, no base flood elevation", 1], ["AO", "AO: 1% annual chance, shallow flooding (sheet flow)", 1], ["AH", "AH: 1% annual chance, shallow ponding", 1],
+  ["AR", "AR and A99: 1% annual chance, levee being restored or under construction", 1], ["X02", "Shaded X (formerly B): 0.2% annual chance, or 1% under 1 ft deep", 0],
+  ["XL", "X protected by levee: reduced risk, levee could fail", 0], ["X", "Unshaded X (formerly C): minimal flood hazard", 0], ["D", "D: possible but undetermined hazard", 0],
+  ["W", "Open water", 0], ["NM", "Not mapped by FEMA (no flood zone at this spot)", 0]];
+// NFHL FLD_ZONE and ZONE_SUBTY to a category; a lower number is a higher hazard.
+function fzCat(zone, sub) {
+  zone = String(zone || "").toUpperCase().trim(); sub = String(sub || "").toUpperCase();
+  if (/^V/.test(zone)) return 1;
+  if ((zone === "AE" || /^A\d/.test(zone)) && /FLOODWAY/.test(sub)) return 2;
+  if (zone === "AE" || /^A\d/.test(zone)) return 3;
+  if (zone === "A") return 4;
+  if (zone === "AO") return 5;
+  if (zone === "AH") return 6;
+  if (zone === "A99" || /^AR/.test(zone)) return 7;
+  if (zone === "X" || zone === "B" || zone === "C" || zone === "X500") {
+    if (zone === "B" || zone === "X500" || /0\.2 PCT|1 PCT/.test(sub)) return 8;
+    if (/LEVEE/.test(sub)) return 9;
+    return 10;
+  }
+  if (zone === "D") return 11;
+  if (/OPEN WATER/.test(zone)) return 12;
+  return 13;
+}
+function fzUS(lon, lat) { return lat > -15 && lat < 72 && (lon < -64 || (lon > 144 && lon < 146.5)); }
+function fzKey(lon, lat) { return Math.floor((lon + 180) / FZ_STEP) + "," + Math.floor((lat + 90) / FZ_STEP); }
+function floodTiles() {
+  if (!FZ || FZ.n !== P.n) { FZ = { n: P.n, cat: new Uint8Array(P.n), tiles: new Map(), tiv: new Map(), done: new Set() }; }
+  if (!FZ.tiles.size) {
+    for (var i = 0; i < P.n; i++) {
+      var lo = P.lon[i], la = P.lat[i]; if (!fzUS(lo, la)) continue;
+      var k = fzKey(lo, la), a = FZ.tiles.get(k); if (!a) { a = []; FZ.tiles.set(k, a); FZ.tiv.set(k, 0); }
+      a.push(i); FZ.tiv.set(k, FZ.tiv.get(k) + tiv(i));
+    }
+  }
+  var list = []; FZ.tiles.forEach(function (rows, k) { if (!FZ.done.has(k)) { var xy = k.split(","); list.push({ x: +xy[0], y: +xy[1], n: rows.length, tiv: FZ.tiv.get(k) }); } });
+  list.sort(function (a, b) { return b.tiv - a.tiv; });
+  var us = 0; FZ.tiles.forEach(function (r) { us += r.length; });
+  return { todo: list, tiles: FZ.tiles.size, done: FZ.done.size, us: us };
+}
+function inRings(x, y, rings) {   // even-odd over all rings, so holes work
+  var inside = false;
+  for (var r = 0; r < rings.length; r++) {
+    var g = rings[r];
+    for (var a = 0, b = g.length - 1; a < g.length; b = a++) {
+      var xa = g[a][0], ya = g[a][1], xb = g[b][0], yb = g[b][1];
+      if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) inside = !inside;
+    }
+  }
+  return inside;
+}
+function floodAssign(tiles) {
+  var n = 0;
+  tiles.forEach(function (t) {
+    var k = t.x + "," + t.y, rows = FZ && FZ.tiles.get(k); if (!rows) return;
+    var polys = (t.polys || []).map(function (p) {
+      var bx = [1e9, 1e9, -1e9, -1e9];
+      p.rings.forEach(function (g) { g.forEach(function (c) { if (c[0] < bx[0]) bx[0] = c[0]; if (c[1] < bx[1]) bx[1] = c[1]; if (c[0] > bx[2]) bx[2] = c[0]; if (c[1] > bx[3]) bx[3] = c[1]; }); });
+      return { c: fzCat(p.zone, p.sub), rings: p.rings, bx: bx };
+    });
+    polys.sort(function (a, b) { return a.c - b.c; });   // a point on a shared edge takes the higher hazard
+    rows.forEach(function (i) {
+      var x = P.lon[i], y = P.lat[i], c = 13;
+      for (var j = 0; j < polys.length; j++) { var q = polys[j]; if (x < q.bx[0] || x > q.bx[2] || y < q.bx[1] || y > q.bx[3]) continue; if (inRings(x, y, q.rings)) { c = q.c; break; } }
+      FZ.cat[i] = c; n++;
+    });
+    FZ.done.add(k);
+  });
+  return n;
+}
+function floodSummary() {
+  if (!FZ) return null;
+  var cats = FZ_CATS.map(function () { return { n: 0, tiv: 0, bldg: 0, cont: 0, bi: 0, top: [] }; }), checked = 0, us = 0;
+  FZ.tiles.forEach(function (r) { us += r.length; });
+  for (var i = 0; i < P.n; i++) {
+    var c = FZ.cat[i]; if (!c) continue;
+    var o = cats[c], t = tiv(i); checked++; o.n++; o.tiv += t; o.bldg += P.bldg[i]; o.cont += P.cont[i]; o.bi += P.bi[i];
+    if (o.top.length < 5 || t > o.top[o.top.length - 1].t) { o.top.push({ i: i, t: t }); o.top.sort(function (a, b) { return b.t - a.t; }); if (o.top.length > 5) o.top.pop(); }
+  }
+  var tivUS = 0, tivChecked = 0; FZ.tiv.forEach(function (v) { tivUS += v; }); cats.forEach(function (o) { tivChecked += o.tiv; });
+  return { checked: checked, us: us, tivUS: tivUS, tivChecked: tivChecked, tiles: FZ.tiles.size, done: FZ.done.size, rows: FZ_CATS.map(function (d, c) { return d ? { cat: c, key: d[0], label: d[1], sfha: !!d[2], n: cats[c].n, tiv: cats[c].tiv, bldg: cats[c].bldg, cont: cats[c].cont, bi: cats[c].bi, top: cats[c].top } : null; }).filter(Boolean) };
+}
+async function floodRows() {
+  var s = floodSummary(); if (!s) return null;
+  var idx = []; s.rows.forEach(function (r) { r.top.forEach(function (t) { idx.push(t.i); }); });
+  var text = await textMany(idx);
+  s.rows.forEach(function (r) { r.top = r.top.map(function (t) { var x = text.get(t.i) || {}; return { id: x.id || "Row " + (t.i + 1), name: x.name || "", tiv: t.t, lon: P.lon[t.i], lat: P.lat[t.i] }; }); });
+  return s;
+}
+async function floodCsv() {
+  var idx = []; for (var i = 0; i < P.n && idx.length < 1000000; i++) if (FZ && FZ.cat[i]) idx.push(i);
+  var text = await textMany(idx), q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var lines = ["LocNumber,LocName,AccNumber,City,CountryCode,Latitude,Longitude,ConstructionCode,OccupancyCode,BuildingTIV,ContentsTIV,BITIV,TIV,FloodZone,FloodZoneDescription,InSFHA"];
+  idx.forEach(function (i) {
+    var t = text.get(i) || {}, d = FZ_CATS[FZ.cat[i]];
+    lines.push([t.id || "Row " + (i + 1), t.name, t.acc, t.city, P.ctryD.list[P.ctry[i]] === "Unknown" ? "" : P.ctryD.list[P.ctry[i]], P.lat[i].toFixed(5), P.lon[i].toFixed(5), P.consD.list[P.cons[i]], P.occD.list[P.occ[i]],
+      Math.round(P.bldg[i]), Math.round(P.cont[i]), Math.round(P.bi[i]), Math.round(tiv(i)), ({ X02: "X (shaded)", XL: "X (levee)", NM: "", FW: "AE (floodway)", VE: "V or VE", AR: "AR or A99" })[d[0]] != null ? ({ X02: "X (shaded)", XL: "X (levee)", NM: "", FW: "AE (floodway)", VE: "V or VE", AR: "AR or A99" })[d[0]] : d[0], d[1], d[2] ? "Y" : "N"].map(q).join(","));
+  });
+  return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: idx.length };
+}
+
 // ---------- accumulation hotspots: the largest TIV inside any circle of radius R ----------
 // Sum TIV on a fine grid (cell R/3), score each heavy cell by the cells within R of it, keep the best
 // non-overlapping centres, then refine each centre with exact circle sums.
@@ -765,16 +872,20 @@ self.onmessage = async function (ev) {
     else if (m.type === "forecast") { var fr = (m.grids || []).map(forecastSet); reply({ type: "forecast", data: fr }); }
     else if (m.type === "forecastRows") reply({ type: "fcrows", data: P && Object.keys(FC).length ? await forecastRows() : null });
     else if (m.type === "forecastCsv") { var fc = await forecastCsv(); reply({ type: "csv", blob: fc.blob, rows: fc.rows }); }
+    else if (m.type === "floodTiles") reply({ type: "floodTiles", data: P ? floodTiles() : null });
+    else if (m.type === "floodAssign") reply({ type: "floodAssign", data: P ? { n: floodAssign(m.tiles || []), sum: floodSummary() } : null });
+    else if (m.type === "floodRows") reply({ type: "floodRows", data: P && FZ ? await floodRows() : null });
+    else if (m.type === "floodCsv") { var fzc = await floodCsv(); reply({ type: "csv", blob: fzc.blob, rows: fzc.rows }); }
     else if (m.type === "hotspots") reply({ type: "hotspots", data: P ? await hotspots(m.km || 5, m.top || 10) : [] });
     else if (m.type === "shift") reply({ type: "shift", data: (m.geoms || []).map(function (g) { return shiftGeom(g, m.dx || 0, m.dy || 0); }) });
     else if (m.type === "groups") reply({ type: "groups", data: (m.groups || []).map(function (g) { var s = insideSum(g.geoms, g.km || 0); return { key: g.key, label: g.label, n: s.n, tiv: s.bldg + s.cont + s.bi }; }) });
     else if (m.type === "rec") reply({ type: "rec", data: P ? await rec(m.i) : null });
-    else if (m.type === "clear") { P = null; SRC = null; FILE = null; FC = {}; reply({ type: "cleared" }); }
+    else if (m.type === "clear") { P = null; SRC = null; FILE = null; FC = {}; FZ = null; reply({ type: "cleared" }); }
   } catch (e) { reply({ type: "error", message: e && e.message ? e.message : String(e) }); }
 };
 async function finishReply(reply, name, t0) {
   progress(95, "Summing up");
-  FC = {};
+  FC = {}; FZ = null;
   var qual = null; try { qual = await quality(); } catch (e) { qual = { error: e.message }; }
   var sum = await summary(name), hex = { big: hexBins(120000), mid: hexBins(40000), small: hexBins(14000) };
   sum.seconds = (Date.now() - t0) / 1000; sum.quality = qual;

@@ -90,5 +90,25 @@ const s1m = await ask({ type: "sample", n: 1000000 });
 check(!s1m.summary.quality.n, "the synthetic sample passes its own data-quality check", s1m.summary.quality.flags);
 console.log("  hotspots 5 km on 1M in " + hsec.toFixed(1) + " s: top " + hs.data[0].top[0].city + " $" + (hs.data[0].tiv / 1e9).toFixed(1) + "B in " + hs.data[0].n + " locations");
 
+// FEMA flood zones: squares, point in polygon with a hole, categories, CSV
+const frows = ["LocNumber,Latitude,Longitude,CountryCode,BuildingTIV", "IN_AE,27.9455,-82.4555,US,5000000", "IN_HOLE,27.9450,-82.4550,US,1000000", "IN_X02,27.9520,-82.4480,US,2000000",
+  "FLOODWAY,27.9455,-82.4590,US,700000", "NOMAP,27.9590,-82.4410,US,300000", "PARIS,48.8566,2.3522,FR,9000000"];
+o = await ask({ type: "open", file: new File([frows.join("\n")], "f.csv") }); await ask({ type: "load", mapping: o.mapping });
+const ft = (await ask({ type: "floodTiles" })).data;
+check(ft.us === 5 && ft.todo.length === 1 && ft.todo[0].x === Math.floor((-82.4555 + 180) / 0.02) && ft.todo[0].y === Math.floor((27.9455 + 90) / 0.02) && ft.todo[0].n === 5, "flood squares: US only, one square", ft);
+const sqr = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+const fa = await ask({ type: "floodAssign", tiles: [{ x: ft.todo[0].x, y: ft.todo[0].y, polys: [
+  { zone: "AE", sub: "", rings: [sqr(-82.458, 27.943, -82.452, 27.948), sqr(-82.4552, 27.9448, -82.4548, 27.9452)] },   // AE with a hole around IN_HOLE
+  { zone: "X", sub: "AREA OF MINIMAL FLOOD HAZARD", rings: [sqr(-82.4553, 27.9447, -82.4547, 27.9453)] },
+  { zone: "X", sub: "0.2 PCT ANNUAL CHANCE FLOOD HAZARD", rings: [sqr(-82.45, 27.95, -82.446, 27.954)] },
+  { zone: "AE", sub: "FLOODWAY", rings: [sqr(-82.46, 27.944, -82.458, 27.947)] }] }] });
+const fzr = (await ask({ type: "floodRows" })).data, byKey = Object.fromEntries(fzr.rows.map((r) => [r.key, r]));
+check(fa.data.n === 5 && byKey.AE.n === 1 && byKey.X.n === 1 && byKey.X02.n === 1 && byKey.FW.n === 1 && byKey.NM.n === 1 && byKey.AE.top[0].id === "IN_AE" && fzr.checked === 5 && fzr.tivChecked === 9000000 && fzr.tivUS === 9000000,
+  "flood zones assigned (AE, hole falls to X, shaded X, floodway, not mapped)", fzr.rows.filter((r) => r.n).map((r) => [r.key, r.n]));
+const fzcsv = await (await ask({ type: "floodCsv" })).blob.text();
+check(/IN_AE,.*,AE,"AE: 1% annual chance[^"]*",Y/.test(fzcsv) && /FLOODWAY,.*AE \(floodway\)/.test(fzcsv) && /IN_X02,.*X \(shaded\)/.test(fzcsv) && !/PARIS/.test(fzcsv), "flood zone CSV", fzcsv.slice(0, 400));
+const fv = (await ask({ type: "view", box: [-83, 27, -82, 28.5], limit: 100 })).data;
+check(fv.fc.features.every((f) => f.properties.fz > 0), "map points carry their flood zone");
+
 if (bad) process.exit(1);
 console.log("exposure reader test passed: xlsx, shapefile, csv, parquet (with text read back), polygon, radius, line, view, hexagons, data quality, forecast, scenarios, hotspots; 1M sample in " + secs.toFixed(1) + " s");
