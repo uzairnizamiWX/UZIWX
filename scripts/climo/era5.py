@@ -32,7 +32,13 @@ import zipfile
 
 import numpy as np
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "models"))
+# cdsapi loads the "ecmwf.datastores" package when a client is made. scripts/models/ holds our own ecmwf.py,
+# and gfs.py puts that folder first on the path, so load the real package now, before ours can shadow it.
+try:
+    import ecmwf.datastores  # noqa: F401,E402
+except ImportError:
+    pass
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "models"))
 from fields import DOMAIN  # noqa: E402
 import encode  # noqa: E402
 from gfs import LocalStore, R2Store  # noqa: E402
