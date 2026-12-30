@@ -120,13 +120,13 @@ const JMA_KINDS = { rain: "JMA_WTH_Rain_Flood_WARN", wind: "JMA_WTH_Wind_WARN", 
 // Edge-cached 15 minutes for recent ranges, 7 days for ranges that ended over 30 days ago.
 const GDACS = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH";
 
-async function relay(request, ctx, key, upstream, ttl, check) {
+async function relay(request, ctx, key, upstream, ttl, check, accept) {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit;
   let up;
-  try { up = await fetch(upstream, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)", accept: "application/json" } }); }
+  try { up = await fetch(upstream, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)", accept: accept || "application/json" } }); }
   catch (e) { return json({ error: "upstream unreachable" }, 502); }
   const body = await up.text();
   const ok = up.ok && check(body);
@@ -142,6 +142,37 @@ function jma(request, url, ctx) {
     maxAllowableOffset: "0.002", resultRecordCount: "2000", f: "geojson" });
   return relay(request, ctx, new Request(url.origin + "/api/jma?kind=" + kind), JMA + JMA_KINDS[kind] + "/MapServer/0/query?" + q, 300,
     (b) => /"features"/.test(b) && !/^\s*\{\s*"error"/.test(b));
+}
+// /api/iem/{c|cache}/tile.py/1.0.0/LAYER/z/x/y.png relays IEM map tiles (radar, GOES, MRMS, HRRR) for browsers
+// or networks that block mesonet.agron.iastate.edu. Only those layer names; timestamped tiles are cached 14 days.
+const IEM_LAYER = /^(ridge::USCOMP-N0[QR]-(0|\d{12})|q2-[a-z0-9]{2,8}|mrms::[a-z0-9]{2,8}-\d{12}|hrrr::REF[DP]-F\d{4}-(0|\d{12})|goes_(east|west)_(conus|fulldisk)_ch\d{2})$/;
+export function iemTilePath(p) {
+  const m = /^\/api\/iem\/(c|cache)\/tile\.py\/1\.0\.0\/([^/]+)\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/.exec(p);
+  if (!m) return null;
+  const layer = decodeURIComponent(m[2]), z = +m[3];
+  if (!IEM_LAYER.test(layer) || z > 14) return null;
+  return { cache: m[1], layer, z, x: +m[4], y: +m[5], fixed: /\d{12}$/.test(layer) };
+}
+async function iemTile(request, url, ctx) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const t = iemTilePath(url.pathname);
+  if (!t) return new Response("Not found", { status: 404 });
+  const key = new Request(url.origin + url.pathname), cache = caches.default, hit = await cache.match(key);
+  if (hit) return hit;
+  let up;
+  try { up = await fetch(`https://mesonet.agron.iastate.edu/${t.cache}/tile.py/1.0.0/${encodeURIComponent(t.layer).replace(/%3A/g, ":")}/${t.z}/${t.x}/${t.y}.png`, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } }); }
+  catch (e) { return new Response("upstream unreachable", { status: 502 }); }
+  if (!up.ok || !/^image\//.test(up.headers.get("content-type") || "")) return new Response("upstream failed", { status: 502 });
+  const res = new Response(up.body, { status: 200, headers: { "content-type": up.headers.get("content-type"), "x-content-type-options": "nosniff",
+    "cache-control": t.fixed ? "public, max-age=1209600, immutable" : "public, max-age=300" } });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+// /api/nws-alerts relays the NWS active alerts feed (edge-cached 60 s). The page asks api.weather.gov directly
+// first; this is the fallback when a browser, extension or network blocks that request.
+function nwsAlerts(request, url, ctx) {
+  return relay(request, ctx, new Request(url.origin + "/api/nws-alerts"), "https://api.weather.gov/alerts/active?status=actual", 60,
+    (b) => /"features"/.test(b), "application/geo+json");
 }
 function gdacs(request, url, ctx) {
   const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "", page = Number(url.searchParams.get("page") || 1);
@@ -285,6 +316,8 @@ export default {
     if (url.pathname === "/api/dat") return dat(request, url, ctx);
     if (url.pathname === "/api/jma") return jma(request, url, ctx);
     if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
+    if (url.pathname === "/api/nws-alerts") return nwsAlerts(request, url, ctx);
+    if (url.pathname.startsWith("/api/iem/")) return iemTile(request, url, ctx);
     if (url.pathname === "/api/nfhl") return nfhl(request, url, ctx);
     if (url.pathname.startsWith("/api/nfhl/tile/")) return nfhlTile(request, url, ctx);
     if (!url.pathname.startsWith("/data/models/") || !env.MODELS) return env.ASSETS.fetch(request);

@@ -18,11 +18,13 @@
   function pad(n, w) { return String(n).padStart(w || 2, "0"); }
   function stamp(t) { var d = new Date(t); return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + pad(d.getUTCHours()) + pad(d.getUTCMinutes()); }
   function floorTo(t, min) { var ms = min * 60000; return Math.floor(t / ms) * ms; }
-  function iem(name) { return IEM + name + "/{z}/{x}/{y}.png"; }
+  // util.iemRelay: tiles through our Worker (/api/iem/...) when the browser cannot reach IEM directly
+  function relayOn() { return !!(window.WX_LAYERS && window.WX_LAYERS.util.iemRelay); }
+  function iem(name) { return (relayOn() ? "api/iem/cache/tile.py/1.0.0/" : IEM) + name + "/{z}/{x}/{y}.png"; }
   function isoMin(t) { return new Date(t).toISOString().slice(0, 16) + ":00Z"; }
   // Geostationary imagery is published 20 to 40 minutes after the scan: use the newest image that exists.
   function geoTime(t, c, latencyMin, step) { return Math.min(floorTo(t, step), floorTo(c.now - latencyMin * 60000, step)); }
-  function iemC(name) { return IEM_C + name + "/{z}/{x}/{y}.png"; }
+  function iemC(name) { return (relayOn() ? "api/iem/c/tile.py/1.0.0/" : IEM_C) + name + "/{z}/{x}/{y}.png"; }
   function wms(base, layer, extra, style) {
     return base + "?service=WMS&version=1.3.0&request=GetMap&layers=" + encodeURIComponent(layer) +
       "&styles=" + encodeURIComponent(style || "") + "&crs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true" + (extra || "");
@@ -51,7 +53,7 @@
         // Always a fixed scan time, never IEM's moving "latest" tiles: those are cached tile by tile, so tiles
         // loaded minutes apart showed different scans side by side, with straight seams between them.
         // Live is the newest composite IEM reports (util.n0q, from its n0q_0.json), or 10 minutes back until known.
-        var latest = (window.WX_LAYERS && window.WX_LAYERS.util.n0q) || floorTo(c.now - 10 * 60000, 5);
+        var U = window.WX_LAYERS && window.WX_LAYERS.util, latest = ((U && U.n0q) || floorTo(c.now - 10 * 60000, 5)) - ((U && U.n0qBack) || 0) * 60000;
         var tt = c.now - t < 10 * 60000 ? latest : Math.min(floorTo(t, 5), latest);
         // IEM's high-resolution N0Q composite starts in November 2010; the older N0R one goes back to 1995.
         return iemC("ridge::USCOMP-" + (tt < Date.UTC(2010, 10, 13) ? "N0R-" : "N0Q-") + stamp(tt));
@@ -400,6 +402,6 @@
     // Used only if a base style fails to load: imagery with no labels, from a different provider.
     fallbackBase: { raster: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
       maxzoom: 8, attribution: "Imagery: NASA GIBS Blue Marble" },
-    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null, n0q: null }
+    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null, n0q: null, n0qBack: 0, iemRelay: false }
   };
 })();

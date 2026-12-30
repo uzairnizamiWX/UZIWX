@@ -558,3 +558,11 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .doorcard header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.doorcard header b{font-size:16px}
 @media (max-width:640px){.doors{grid-template-columns:1fr}}
 .lyrs td{white-space:nowrap}.lyrs td:last-child{white-space:normal}
+/* header fit (v0.13.1): step down instead of hiding menus off the edge */
+.top.fit1 .menus{gap:2px}
+.top.fit1 .mbtn{padding:8px 9px;gap:5px;font-size:13.5px}
+.top.fit1 .tagline{display:none}
+.top.fit1 .stbtn .lbl{display:none}
+.top.fit2 .mbtn[data-sheet] .lbl,.top.fit2 .mbtn[data-pop="exposure"] .lbl,.top.fit2 .mbtn[data-pop="exposure"] .lock{display:none}
+.top.fit3 .mbtn .lbl{display:none}
+.top.fit3 .mbtn{padding:8px 10px}

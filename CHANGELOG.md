@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1: feeds that a browser or network blocks
+
+- NWS alerts: if the browser cannot reach api.weather.gov (an extension, firewall or VPN, or a brief NWS outage), the alerts now come through the site's own Worker (/api/nws-alerts, cached 60 seconds).
+- IEM tiles (radar, GOES, MRMS, HRRR): when most tiles fail, the map switches to the Worker's tile relay (/api/iem/...), which serves only the site's own IEM layers and caches timestamped tiles for 14 days. Live radar also steps back one scan if the newest one is not ready.
+- Header: menus no longer slide off the edge on narrower screens or when zoomed in. The bar tightens, then shows icons only for Climate, Losses, Exposure and Guide, then for every menu (names stay as tooltips). The alert count caps at 99+.
+- ERA5 build: fixed a clash between scripts/models/ecmwf.py and the "ecmwf" package that newer cdsapi versions load; the workflow also installs ecmwf-datastores-client.
+
 ## 0.13.0: three ways in, hail swaths, county loss history, storm analogs, rough losses, Mexico alerts, snow and ice, AIFS (includes 0.12)
 
 - Three ways in: a first-visit card and a "Start here" row in Views: Event now (radar, warnings, outlook, storms, hail swaths and reports, flown to the action), Check a location (search or click for the point report) and Review a portfolio (the lab's exposure overlay). The existing layers are untouched; the doors just turn on the right ones.

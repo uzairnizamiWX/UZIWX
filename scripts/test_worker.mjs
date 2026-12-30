@@ -62,6 +62,16 @@ const j2 = await go("/api/jma?kind=lava", { ASSETS });
 const g1 = await go("/api/gdacs?from=2026-12-01&to=2026-12-29&page=1", { ASSETS });
 if (g1.status !== 200 || !relayUrl.startsWith("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?") || !relayUrl.includes("pageSize=100")) { console.error("GDACS relay wrong", g1.status, relayUrl); bad++; }
 const g2 = await go("/api/gdacs?from=2020-01-01&to=2026-12-29", { ASSETS });
+let relayAccept = "";
+globalThis.fetch = async (u, o) => { relayUrl = String(u); relayAccept = o.headers.accept; return new Response('{"type":"FeatureCollection","features":[]}', { status: 200 }); };
+const n1 = await go("/api/nws-alerts", { ASSETS });
+if (n1.status !== 200 || relayUrl !== "https://api.weather.gov/alerts/active?status=actual" || relayAccept !== "application/geo+json") { console.error("NWS alerts relay wrong", n1.status, relayUrl, relayAccept); bad++; }
+// IEM tile relay: only the site's own tile layers, through the Worker
+globalThis.fetch = async (u) => { relayUrl = String(u); return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } }); };
+const it1 = await go("/api/iem/c/tile.py/1.0.0/ridge::USCOMP-N0Q-202612302245/5/8/12.png", { ASSETS });
+if (it1.status !== 200 || relayUrl !== "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/ridge::USCOMP-N0Q-202612302245/5/8/12.png" || !/immutable/.test(it1.headers.get("cache-control"))) { console.error("IEM tile relay wrong", it1.status, relayUrl); bad++; }
+const it2 = await go("/api/iem/cache/tile.py/1.0.0/goes_east_conus_ch13/4/3/6.png", { ASSETS }), it3 = await go("/api/iem/c/tile.py/1.0.0/someone-elses-layer/4/3/6.png", { ASSETS }), it4 = await go("/api/iem/c/tile.py/1.0.0/ridge::USCOMP-N0Q-0/19/3/6.png", { ASSETS });
+if (it2.status !== 200 || it3.status !== 404 || it4.status !== 404) { console.error("IEM tile relay allowlist wrong", it2.status, it3.status, it4.status); bad++; }
 if (j2.status !== 400 || g2.status !== 400) { console.error("relay bad input accepted", j2.status, g2.status); bad++; }
 // Lab: locked without an Access token (also for encoded paths), served with one, full signature check with vars set.
 const PAGE = '<!DOCTYPE html><html><head><title>t</title></head><body><script src="js/app.js"></script></body></html>';

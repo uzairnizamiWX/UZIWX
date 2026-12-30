@@ -299,10 +299,22 @@
     var def = DEF[id], ts = tileStats[id], n = ts.ok + ts.bad;
     if (n < 4) return;
     var badShare = ts.bad / n;
+    if (badShare >= 0.5 && def.src === "iem_tiles" && !U.iemRelay) {
+      // IEM refused or blocked (an extension, firewall or VPN): send its tiles through our Worker instead
+      U.iemRelay = true;
+      CAT.layers.forEach(function (l) { if (l.src === "iem_tiles" && l._on) { tileStats[l.id] = { ok: 0, bad: 0 }; applyLayer(l); } });
+      setHealth(def.src, "wait", "retrying through the site's relay");
+      return;
+    }
+    if (badShare >= 0.5 && id === "nexrad" && state.idx === state.nowIdx && (U.n0qBack || 0) < 15) {
+      // the newest composite can be listed a few minutes before its tiles exist: step back one scan and retry
+      U.n0qBack = (U.n0qBack || 0) + 5; tileStats[id] = { ok: 0, bad: 0 }; applyLayer(def); return;
+    }
     if (badShare >= 0.5) {
       state.lstat[id] = { cls: "bad", txt: "tiles failing" };
       setHealth(def.src, "bad", "tiles failing (" + id + ")");
     } else if (!state.health[def.src] || state.health[def.src].status !== "bad" || state.health[def.src].info.indexOf("(" + id + ")") > -1) {
+      if (state.lstat[id] && state.lstat[id].txt === "tiles failing") state.lstat[id] = { cls: "", txt: "" };   // recovered (for example through the relay)
       setHealth(def.src, "ok", ts.bad ? "tiles ok, " + ts.bad + " missing" : "tiles ok");
     }
     renderStatus(id);
@@ -1625,7 +1637,7 @@
       .then(function (j) {
         var v = Date.parse(j && j.meta && j.meta.valid);
         if (!(v > 0) || v === U.n0q) return;
-        U.n0q = v;
+        U.n0q = v; U.n0qBack = 0;
         if (DEF.nexrad && DEF.nexrad._on && map.isStyleLoaded()) { try { applyLayer(DEF.nexrad); applyOrder(); renderTime(); } catch (e) { /* the style is reloading; the next frame change picks it up */ } }
       })
       .catch(function () { /* keep the 10-minutes-back guess */ });
@@ -2379,7 +2391,8 @@
 
   // ---------- vector feeds ----------
   function loadNWS() {
-    return getJSON("nws_alerts", SRC.nws_alerts.url).then(function (j) {
+    // Straight from api.weather.gov; if a browser extension, network or brief NWS outage blocks that, through our Worker.
+    return getJSON("nws_alerts", SRC.nws_alerts.url).catch(function () { return getJSON("nws_alerts", "api/nws-alerts"); }).then(function (j) {
       var feats = (j.features || []).filter(function (f) { return f.properties && f.properties.status === "Actual"; });
       feats.forEach(function (f) { f.properties._col = nwsColor(f.properties); });
       // The alert feed gives shapes only to storm-based alerts (tornado, severe thunderstorm, flash flood and some
@@ -2695,7 +2708,7 @@
     var watch = us.filter(function (a) { return /Watch$/.test(a.ev); }).length;
     var stats = [["US warnings", warn, warn > 0], ["Tornado warnings", tor, tor > 0], ["US watches", watch, false], ["Canada alerts", state.alerts.CA.length, false]];
     $("topstats").innerHTML = stats.map(function (s) { return '<div class="stat' + (s[2] ? " hot" : "") + '"><b>' + s[1] + "</b><span>" + esc(s[0]) + "</span></div>"; }).join("");
-    var badge = $("alertCount"); badge.textContent = warn > 999 ? "999+" : String(warn); badge.classList.toggle("zero", !warn);
+    var badge = $("alertCount"); badge.textContent = warn > 99 ? "99+" : String(warn); badge.title = warn + " active warnings"; badge.classList.toggle("zero", !warn);
     $("alertsBtn").title = warn + " US warnings, " + watch + " watches, " + state.alerts.CA.length + " Canada alerts";
     if (DEF.nws_alerts._on) renderLegend();
     nowSoon();
@@ -3411,6 +3424,29 @@
     if (b.hasAttribute("data-storm-nhc")) { var x = state.tcStorms[+b.getAttribute("data-storm-nhc")]; turnOn(["nhc_storms", "nhc", "tc"]); map.flyTo({ center: [x.lon, x.lat], zoom: 5 }); }
     else { var y = state.stormSys[+b.getAttribute("data-storm-sys")]; turnOn(["tc"]); map.flyTo({ center: y.pos.slice(0, 2), zoom: 4.2 }); }
   });
+
+  // ---------- header fit: never hide a menu off the edge ----------
+  // When the menus do not fit, step down: tighter spacing, then icons only for the sheet buttons (Climate,
+  // Losses, Exposure, Guide), then icons only for every menu. Each button keeps its name as a tooltip.
+  (function () {
+    var top = document.querySelector("header.top"), nav = $("menus"); if (!top || !nav) return;
+    nav.querySelectorAll(".mbtn").forEach(function (b) {
+      [].slice.call(b.childNodes).forEach(function (n) { if (n.nodeType === 3 && n.textContent.trim()) { var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = n.textContent; b.replaceChild(sp, n); } });
+      var l = b.querySelector(".lbl"); if (l) { b.title = l.textContent.trim(); b.setAttribute("aria-label", l.textContent.trim()); }
+    });
+    var LEVELS = ["", "fit1", "fit2", "fit3"], busy = false;
+    function over() { return nav.scrollWidth > nav.clientWidth + 1; }
+    function fit() {
+      if (busy) return; busy = true;
+      LEVELS.forEach(function (c) { if (c) top.classList.remove(c); });
+      for (var i = 1; i < LEVELS.length && over(); i++) top.classList.add(LEVELS[i]);
+      busy = false;
+    }
+    window.addEventListener("resize", function () { clearTimeout(fit.t); fit.t = setTimeout(fit, 80); });
+    if (window.MutationObserver) new MutationObserver(function () { clearTimeout(fit.t); fit.t = setTimeout(fit, 30); }).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    fit(); setTimeout(fit, 800);
+  })();
 
   // ---------- first-visit tour ----------
   var TOUR = [
