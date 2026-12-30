@@ -61,7 +61,8 @@ code{font-size:.9em;background:var(--glass2);padding:1px 5px;border-radius:4px}
 .st{font-size:11px;color:var(--mute);white-space:nowrap}
 .st.bad{color:var(--bad)} .st.live{color:var(--ok)} .st.na{color:var(--warn)}
 /* toggle switch */
-.switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;margin-top:12px}
+.switch{position:relative;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;margin-top:12px}
+.switch input{width:38px!important;height:22px!important;left:0;top:0}
 .sw,.switch span{position:relative;width:38px;height:22px;flex:none}
 .sw input,.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
 .sw i,.switch span{display:block;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.14);transition:background .15s}
@@ -382,10 +383,8 @@ ul.wlist li i{position:absolute;left:0;top:10px;width:9px;height:9px;border-radi
 .maplibregl-popup{z-index:730}
 
 /* ---------- v0.5.2: brand, status, phone layers, menus, panels, Right now, tour ---------- */
-.brand .mark{width:30px;height:34px;flex:none;filter:drop-shadow(0 0 6px rgba(180,92,255,.45))}
-.brand .wm{display:flex;flex-direction:column;line-height:1}
-.brand .wm b{font:700 20px/1 Outfit,Inter,sans-serif;letter-spacing:.2px;color:var(--ink)}
-.brand .wm small{font-size:11px;color:var(--mute);margin-top:3px;letter-spacing:.3px}
+.brand .tagline{font:600 14px/1.15 Outfit,Inter,sans-serif;color:var(--ink);max-width:none;letter-spacing:.2px}
+.brand .tagline span{display:block;font:500 11px Inter,sans-serif;color:var(--mute);margin-top:1px}
 .stbtn{color:var(--warn)!important;border:1px solid rgba(255,201,77,.4)}
 .stbtn .dot.wait{background:var(--warn)}
 .mlayers{display:none}
@@ -464,14 +463,14 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
   .phone-only{display:block}
   .stbtn::after{content:attr(data-n);font-size:12px;font-weight:700}
   .mapsetbtn{display:none!important}
-  .brand{gap:7px}
-  .brand .mark{width:24px;height:28px}
+  .brand{gap:6px}
+  .brand svg.logo{width:58px;height:39px}
+  .brand .tagline{display:block;font-size:13px}
   .tbtn2{min-width:36px}
   .mlayers{display:flex}
   .tools{gap:2px}
   .tbtn2{padding:0 8px}
   .pback{display:inline-flex}
-  .brand .wm b{font-size:18px}
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{display:none}
   .onmap.collapsed{width:auto}
   .onmap.collapsed .legend{display:none}
@@ -483,4 +482,5 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
   .grab i{display:block;width:42px;height:5px;border-radius:3px;background:rgba(241,237,255,.35);margin:9px auto 0}
   .point .close{top:8px}
 }
-@media (max-width:380px){.brand .wm small{display:none}.mlayers span:not(.cnt){display:none}}
+@media (max-width:400px){.brand .tagline{display:none}}
+@media (max-width:360px){.mlayers span:not(.cnt){display:none}}

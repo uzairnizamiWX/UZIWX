@@ -2,7 +2,8 @@
 
 ## 0.5.2: layout, phone and live overview
 
-- Brand: the header now reads Atmorisk, by UziWX, with the lightning mark.
+- Brand: the UZI logo stays; its tagline now reads Atmorisk by UziWX.
+- Fixed: the base map was stuck on Dark. The globe switch's hidden checkbox covered the whole Map menu, so clicks on Light or Blue Marble toggled the globe instead.
 - Status: the red "issues" pill is gone. An amber pill shows only when a layer you have on is not loading; Feed health lives in the ⋯ menu.
 - Footer: one short line (Not an official forecast · Data sources · Privacy) that opens the full credits.
 - Phones: the menu row is replaced by a Layers button that opens every menu, Climate, Exposure, Active storms and the Guide in one place; each menu has a back button. Base map moves into ⋯. The point report opens as a half-height sheet with a handle to pull it full height, and the map moves so the pin stays in view.
