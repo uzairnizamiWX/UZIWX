@@ -81,6 +81,11 @@ User drops a location file on the map and sees live, forecast and historical haz
 - Test with synthetic or public portfolios only. No employer data.
 - Status (v0.6, 2026-12-30): step 1 built in the invite-only lab (CSV, Excel, zipped point shapefiles; hexagon roll-up; inside-this-hazard popups; live TIV-under-hazards list; synthetic sample; NSI converter). Step 2 done in v0.7 (2026-12-30) with hyparquet instead of DuckDB-WASM: DuckDB-WASM's engine files are over Cloudflare's 25 MB per-file limit and would need an outside CDN and a looser security policy; hyparquet is 170 KB and streams Parquet from the file. v0.8 added the exposure report with historical hits; v0.9 (2026-12-30) added data quality, the 7-day GFS and ECMWF forecast at each location with Atlas 14 return periods, scenarios (move a past event or a drawn shape) and accumulation hotspots. Next: candidates are percentile-of-climatology per location, ensemble spread, and a saved-scenario library. v0.10 (2026-12-30) added the Losses menu: official economic and insured losses for the US, Canada, Europe and Japan, tied into history popups, the point report, the Climate tab and the lab report.
 
+### Direction check (2026-12-30) and v0.13
+
+Audience: insurers (underwriting, exposure management, claims), many without their own cat modeling team. What they value: the event already on the book with no manual steps, results that fit their workflow (exports, one-page reports), and sourced, trustworthy data. So new data folds into existing layers and three entry points (Event now, Check a location, Review a portfolio) rather than adding menus. v0.12 to v0.13 added: portfolio comparison, scenario library, ERA5 climate ranks, GEFS chances, data self-check, MESH hail swaths, county loss history (declarations, NFIP take-up), storm analogs, rough losses by damage ratio, Sandy surge, Mexico alerts, model snow and ice, ECMWF AIFS.
+Still open: event explorer (box and dates), H3 join (internal), ECMWF ensemble chances, source notes on every derived figure.
+
 ### Earlier roadmap
 
 Phase 1, base (v0.1, this release)

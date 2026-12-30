@@ -28,7 +28,9 @@ for fh in hours:
             ("CAPE", "255-0 mb above ground", rec(1500 + 0 * LA, 7, 6, 1, 0, "cape")),
             ("TMP", "850 mb", rec(268.15 + 0 * LA, 0, 0, 100, 850, "t")),
             ("UGRD", "10 m above ground", rec(10 + 0 * LA, 2, 2, 103, 10, "u10")),
-            ("VGRD", "10 m above ground", rec(-5 + 0 * LA, 2, 3, 103, 10, "v10"))]
+            ("VGRD", "10 m above ground", rec(-5 + 0 * LA, 2, 3, 103, 10, "v10")),
+            ("CSNOW", "surface", rec(np.where(LA <= 35, 1.0, 0.0), 1, 36, 1, 0, "csnow")),
+            ("CFRZR", "surface", rec(np.where((LA > 35) & (LA <= 40), 1.0, 0.0), 1, 34, 1, 0, "cfrzr"))]
     if fh:
         s0 = 6 * ((fh - 1) // 6)
         box = (LA >= 30) & (LA <= 40) & (LO >= 260) & (LO <= 270)

@@ -47,10 +47,14 @@
       time: { kind: "past", step: 5, maxAgeH: 24 * 365.25 * 32 },
       legend: "dbz",
       url: function (t, c) {
-        if (c.now - t < 4 * 60000) return iem("ridge::USCOMP-N0Q-0");
         if (t < Date.UTC(1995, 0, 1)) return null;
+        // Always a fixed scan time, never IEM's moving "latest" tiles: those are cached tile by tile, so tiles
+        // loaded minutes apart showed different scans side by side, with straight seams between them.
+        // Live is the newest composite IEM reports (util.n0q, from its n0q_0.json), or 10 minutes back until known.
+        var latest = (window.WX_LAYERS && window.WX_LAYERS.util.n0q) || floorTo(c.now - 10 * 60000, 5);
+        var tt = c.now - t < 10 * 60000 ? latest : Math.min(floorTo(t, 5), latest);
         // IEM's high-resolution N0Q composite starts in November 2010; the older N0R one goes back to 1995.
-        return iemC("ridge::USCOMP-" + (t < Date.UTC(2010, 10, 13) ? "N0R-" : "N0Q-") + stamp(floorTo(t, 5)));
+        return iemC("ridge::USCOMP-" + (tt < Date.UTC(2010, 10, 13) ? "N0R-" : "N0Q-") + stamp(tt));
       },
       note: "Archive at any 5-minute time back to 1995 (coarser before November 2010). Iowa Environmental Mesonet."
     },
@@ -186,6 +190,16 @@
       note: "Instability for thunderstorms (parcel from the lowest 255 mb). Shown from 100 J/kg."
     },
     {
+      id: "gfs_snow", group: "model", name: "GFS snowfall (10:1)", src: "models", on: false, opacity: 0.85,
+      gridded: { model: "gfs", field: "snow", palette: "snow" }, legendTitle: "GFS snowfall since run start, 10:1 (in)", hoverLabel: "GFS snow",
+      note: "Each step's new precipitation counted as snow where GFS says snow is falling, times 10. Real ratios run from about 5:1 (wet) to 20:1 (dry powder)."
+    },
+    {
+      id: "gfs_ice", group: "model", name: "GFS freezing rain", src: "models", on: false, opacity: 0.85,
+      gridded: { model: "gfs", field: "ice", palette: "ice" }, legendTitle: "GFS freezing rain since run start, liquid (in)", hoverLabel: "GFS freezing rain",
+      note: "New precipitation where GFS says freezing rain is falling. Liquid amount: the ice that actually builds up on wires and trees is usually less. A quarter inch starts to bring down limbs and lines."
+    },
+    {
       id: "ec_mslp", group: "model", name: "ECMWF sea-level pressure (isobars, H/L)", src: "models_ecmwf", on: false, opacity: 0.6,
       gridded: { model: "ecmwf", field: "mslp", palette: "pressure" }, legendTitle: "ECMWF sea-level pressure (hPa)", hoverLabel: "ECMWF MSLP",
       note: ""
@@ -229,6 +243,39 @@
       id: "ec_cape", group: "model", name: "ECMWF most-unstable CAPE", src: "models_ecmwf", on: false, opacity: 0.85,
       gridded: { model: "ecmwf", field: "mucape", palette: "cape" }, legendTitle: "ECMWF most-unstable CAPE (J/kg)", hoverLabel: "ECMWF MUCAPE",
       note: ""
+    },
+    {
+      id: "ec_snow", group: "model", name: "ECMWF snowfall (10:1)", src: "models_ecmwf", on: false, opacity: 0.85,
+      gridded: { model: "ecmwf", field: "snow", palette: "snow" }, legendTitle: "ECMWF snowfall since run start, 10:1 (in)", hoverLabel: "ECMWF snow",
+      note: "New precipitation where ECMWF's precipitation type is snow (or half of it in a rain and snow mix), times 10."
+    },
+    {
+      id: "ec_ice", group: "model", name: "ECMWF freezing rain", src: "models_ecmwf", on: false, opacity: 0.85,
+      gridded: { model: "ecmwf", field: "ice", palette: "ice" }, legendTitle: "ECMWF freezing rain since run start, liquid (in)", hoverLabel: "ECMWF freezing rain",
+      note: "New precipitation where ECMWF's precipitation type is freezing rain or freezing drizzle. Liquid amount, an upper bound on ice accretion."
+    },
+    {
+      id: "ai_mslp", group: "model", name: "ECMWF AIFS (AI) sea-level pressure", src: "models_aifs", on: false, opacity: 0.6,
+      gridded: { model: "aifs", field: "mslp", palette: "pressure" }, legendTitle: "AIFS sea-level pressure (hPa)", hoverLabel: "AIFS MSLP",
+      note: "ECMWF's machine-learning model, run alongside the IFS. Often as skilful as the IFS for large-scale patterns and storm tracks; 6-hourly steps."
+    },
+    {
+      id: "ai_z500", group: "model", name: "ECMWF AIFS (AI) 500 mb height", src: "models_aifs", on: false, opacity: 0.7,
+      gridded: { model: "aifs", field: "z500", palette: "height500" }, legendTitle: "AIFS 500 mb height (dam)", hoverLabel: "AIFS 500 mb", note: ""
+    },
+    {
+      id: "ai_t2m", group: "model", name: "ECMWF AIFS (AI) 2 m temperature", src: "models_aifs", on: false, opacity: 0.75,
+      gridded: { model: "aifs", field: "t2m", palette: "temp" }, legendTitle: "AIFS 2 m temperature (°F)", hoverLabel: "AIFS 2 m temp", note: ""
+    },
+    {
+      id: "ai_apcp", group: "model", name: "ECMWF AIFS (AI) total precipitation", src: "models_aifs", on: false, opacity: 0.9,
+      gridded: { model: "aifs", field: "apcp", palette: "qpf" }, legendTitle: "AIFS total precipitation since run start (in)", hoverLabel: "AIFS precip",
+      note: "AI models tend to smooth the heaviest rain: read it for where, more than how much."
+    },
+    {
+      id: "pct", group: "model", name: "Forecast against climate (ERA5)", src: "era5_daily", on: false, opacity: 0.85,
+      gridded: { pct: true, palette: "pct" }, legendTitle: "Forecast against ERA5 days in this month", hoverLabel: "Against climate",
+      note: "The GFS or ECMWF peak gust or 24 h rain at the selected time, ranked among ERA5 days in the same calendar month, 1995 to 2024, at each place. Red: windier (or wetter) than 99 days in 100 there. ERA5 is a 31 km reanalysis, so read it as a screening guide."
     },
     {
       id: "cmp", group: "model", name: "Compare and trend", src: "models", on: false, opacity: 0.85,
@@ -290,7 +337,12 @@
       note: "Japan Meteorological Agency warnings by municipality: yellow advisory, red warning, purple emergency warning. Heavy rain, flood, wind, snow, waves, storm surge and tsunami." },
     { id: "gdacs", group: "hazard", name: "Global disasters, last 14 days (GDACS)", src: "gdacs", on: false, opacity: 0.9, vector: true,
       note: "Earthquakes, tropical cyclones, floods, volcanoes, droughts and wildfires worldwide with the UN/EU alert level (green, orange, red) for likely humanitarian impact." },
-    { id: "spc", group: "hazard", name: "SPC day 1 convective outlook", src: "spc_day1", on: false, opacity: 0.4, vector: true, legend: "spc" },
+    { id: "spc", group: "hazard", name: "SPC convective outlook (days 1 to 3)", src: "spc_day1", on: false, opacity: 0.4, vector: true, legend: "spc" },
+    { id: "mesh", group: "hazard", name: "Hail swaths (MRMS MESH)", src: "mrms_mesh", on: false, opacity: 0.85,
+      gridded: { mesh: true, palette: "mesh" }, legendTitle: "Largest hail estimated by radar (in)", hoverLabel: "Hail (MESH)",
+      note: "NOAA MRMS Maximum Estimated Size of Hail over 24 hours: the last 24 hours, or any day (12z to 12z) since the archive began. A radar estimate of the largest hail aloft, often larger than what reached the ground. Pair it with storm reports." },
+    { id: "warn_mx", group: "hazard", name: "Mexico alerts (SMN)", src: "smn", on: false, opacity: 0.45, vector: true,
+      note: "Servicio Meteorológico Nacional (CONAGUA) alerts by state from its official CAP feed: tropical cyclones, heavy rain, cold fronts, heat, wind. Text in Spanish, as issued." },
     {
       id: "cpc_sea_t", group: "hazard", name: "CPC seasonal outlook: temperature (next 3 months)", src: "nws_mapservices", on: false, opacity: 0.6,
       time: { kind: "none" }, url: function () { return arcgis(NWS_MS + "/vector/rest/services/outlooks/cpc_sea_temp_outlk/MapServer", "show:0"); },
@@ -322,7 +374,7 @@
       note: "Interagency perimeters: current fires, this year so far, or any past year (fires over 1,000 acres). The same year menu drives the Canada layer." },
     { id: "ca_fire", group: "hist", name: "Wildfires in Canada (CWFIS)", src: "cwfis", on: false, opacity: 0.65, vector: true,
       note: "Current: active fires from the provinces and territories (sized by area, coloured by stage of control) with satellite perimeter estimates. Past years: burned areas of 400 ha (about 1,000 acres) and up from the National Burned Area Composite, 1972 on, clickable. Uses the same year menu as the US layer." },
-    { id: "lsr", group: "hazard", name: "Storm reports: tornado, hail, wind (live and by day)", src: "iem_lsr", on: false, opacity: 0.9, vector: true,
+    { id: "lsr", group: "hazard", name: "Storm reports: tornado, hail, wind, snow, ice (live and by day)", src: "iem_lsr", on: false, opacity: 0.9, vector: true,
       note: "NWS local storm reports as they come in: the last 24 hours, following the timeline into the past, or any chosen day (12z to 12z, like SPC's daily pages). Hail sized by diameter, wind by speed. Preliminary until NCEI's Storm Data; for 1950 on, use Storm reports in History." },
     { id: "quakes", group: "hazard", name: "Earthquakes M2.5+, 24 h", src: "usgs_quakes", on: false, opacity: 0.8, vector: true }
   ];
@@ -348,6 +400,6 @@
     // Used only if a base style fails to load: imagery with no labels, from a different provider.
     fallbackBase: { raster: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
       maxzoom: 8, attribution: "Imagery: NASA GIBS Blue Marble" },
-    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null }
+    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null, n0q: null }
   };
 })();

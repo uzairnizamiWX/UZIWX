@@ -31,6 +31,9 @@ for (const [name, pal] of Object.entries(P)) {
   assert(pal.step && pal.stops.length >= 7, name + " has bins");
   for (let i = 1; i < pal.stops.length; i++) assert(pal.stops[i][0] > pal.stops[i - 1][0], name + " edges increase");
 }
+// pctRank: between percentiles, below the median, above the top
+const pr = M.pctRank([5, 12, 40, 0, NaN], [[10, 10, 10, 10, 10], [20, 20, 20, 20, 20], [30, 30, 30, 30, 30]], [50, 90, 99]);
+assert.strictEqual(pr[0], 49); assert(Math.abs(pr[1] - 58) < 1e-6, "12 is 20% of the way from p50 to p90"); assert.strictEqual(pr[2], 99.5); assert.strictEqual(pr[3], 49); assert(isNaN(pr[4]));
 // hourFor: 90 min either side for 3-hourly steps, 3 h where ECMWF goes 6-hourly
 const ec = { run_time: "2026-01-01T00:00:00Z", fields: { x: { hours: [0, 3, 141, 144, 150, 156] } } }, T0 = Date.parse(ec.run_time), H = 3600000;
 assert.strictEqual(M.hourFor(ec, "x", T0 + 1.4 * H), 0);

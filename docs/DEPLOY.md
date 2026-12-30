@@ -91,3 +91,20 @@ Wildfire perimeters and CPC seasonal outlooks load straight from NIFC and NOAA m
 The Losses menu works as soon as the files are uploaded: its event list is data/losses/events.json, built from NOAA's archive and scripts/losses/curated.json. To refresh it after editing curated.json: `python scripts/losses/build_events.py --out data/losses/events.json`, then upload the new file.
 County damage and flood claims (point report and NFIP figures on events) come from a workflow. Run it once by hand, then it runs on the 3rd of each month:
 - Actions > losses > Run workflow. Downloads NWS Storm Events since 1996 and every NFIP claim from OpenFEMA. About 30 to 90 minutes the first time. The log ends with `done:` and the number of states and NFIP events. Tick "Storm Events only" for a quicker first try.
+
+## 11. Ensemble chances and climate ranks (v0.12)
+
+- Actions > models-gefs runs twice a day by itself (06:17 and 18:17 UTC); run it once by hand after uploading. It reads the 31 GEFS members for the next 7 days (about 3 GB of byte-range requests, 20 to 40 minutes) and publishes models/gefs/. The log lists each member's peak gust and wettest 24 hours, then `done: 10 products from 31 members`.
+- Actions > climo-era5 is a one-off. First make a free account at cds.climate.copernicus.eu, open the dataset "ERA5 post-processed daily statistics on single levels from 1940 to present" and accept its licence, then copy your personal access token from your CDS profile into a new GitHub secret named CDSAPI_KEY (Settings > Secrets and variables > Actions; never in a file or a chat). Run the workflow. The Copernicus queue decides the speed: expect several hours. If it stops at the time limit, run it again; finished years are kept and it carries on. The log ends with `done: 120 grids`.
+- In the lab, Exposure panel > Data self-check shows both as green once published.
+
+## 12. Hail swaths, Mexico alerts, county history, AIFS, snow and ice (v0.13)
+
+- Actions > mesh runs every hour by itself. Run it once by hand; to fill past seasons, run it with "days", for example 2024-03-01:2024-09-30 (about 1 minute per 30 days; each day is a 0.1 to 0.5 MB image).
+- Actions > global-warnings now also builds Mexico's alerts (scripts/global/smn.py). Nothing to set up.
+- Actions > losses: run it once more by hand so it adds FEMA declarations and NFIP take-up (models/losses/decl/ and nfip-pif.json). Tick nothing; about 5 extra minutes.
+- Actions > models-aifs runs twice a day by itself; run it once by hand. Log ends with `done in ... s: mslp 29 frames ...`.
+- Snowfall and freezing rain come with the next models-gfs and models-ecmwf runs (fields snow and ice are now in the default list).
+- The Sandy surge scenario loads from a public ArcGIS layer (services1.arcgis.com, added to the security policy in _headers).
+- Exposure panel > Data self-check shows each of these once published.
+

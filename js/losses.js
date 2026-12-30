@@ -304,8 +304,37 @@
   };
   load();
 
+  // ---------- "this storm against history": past billion-dollar storms whose tracks lie closest to a forecast track ----------
+  // Mean distance from the forecast points near North America (15 to 50 N, 110 to 55 W) to each past track;
+  // the closest three within 300 km, with what they cost.
+  L.analogs = function (pts) {
+    return Promise.all([load(), tracks()]).then(function (r) {
+      var P = pts.filter(function (q) { return q[1] >= 15 && q[1] <= 50 && q[0] >= -110 && q[0] <= -55; });
+      if (P.length < 3) return [];
+      var out = [];
+      D.events.forEach(function (e) {
+        (e.tracks || []).forEach(function (t) {
+          var st = stormOf(t, r[1]); if (!st || st.pts.length < 2) return;
+          var sum = 0; P.forEach(function (q) { sum += L.trackDistance(st.pts, q[0], q[1]); });
+          var km = sum / P.length; if (km <= 300) out.push({ e: e, name: t.name, year: t.year, km: km, pts: st.pts });
+        });
+      });
+      return out.sort(function (a, b) { return a.km - b.km; }).slice(0, 3);
+    });
+  };
+  L.analogHTML = function (list) {
+    if (!list.length) return "<p class='muted small'>No past billion-dollar storm took a track within 300 km of this one.</p>";
+    return "<ul class='lnear'>" + list.map(function (o) {
+      var ec = econ(o.e), ins = insured(o.e)[0];
+      return "<li><b>" + esc(o.name.charAt(0) + o.name.slice(1).toLowerCase() + " " + o.year) + "</b> <span class='muted'>about " + Math.round(o.km) + " km away on average</span><br>" +
+        (ec ? money(ec.value, ec.currency) + " economic" : "") + (ins ? " · " + money(ins.value, ins.currency) + " insured" : "") +
+        (document.body && document.body.classList.contains("lab") ? " <button type='button' class='chip' data-analog='" + esc(o.name + "|" + o.year) + "'>Run as a scenario</button>" : "") + "</li>"; }).join("") +
+      "</ul><p class='muted small'>Closest past tracks among NOAA's billion-dollar storms (HURDAT2), averaged over this track's points near North America. A guide to what a similar path has cost, not a forecast of this storm's loss.</p>";
+  };
+
   // ---------- tie-in: losses near a point (US counties) ----------
   var CACHE = {};
+  function pifFile() { return CACHE.pif || (CACHE.pif = fetch(HB + "losses/nfip-pif.json").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })); }
   function stateFile(kind, stc) {
     var k = kind + stc; if (CACHE[k]) return CACHE[k];
     return (CACHE[k] = fetch(HB + "losses/" + kind + "/" + stc + ".json").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }));
@@ -323,8 +352,8 @@
       P.loss = { busy: true };
       var nws = P.nws || {}, cz = String(nws.county || ""), fz = String(nws.zone || ""), stc = cz.slice(0, 2);
       Promise.all([load().catch(function () { return null; }), tracks().catch(function () { return null; }),
-        stc ? stateFile("se", stc) : null, stc ? stateFile("nfip", stc) : null]).then(function (r) {
-        var out = { hur: [], se: null, nfip: null, stc: stc };
+        stc ? stateFile("se", stc) : null, stc ? stateFile("nfip", stc) : null, stc ? stateFile("decl", stc) : null, stc ? pifFile() : null]).then(function (r) {
+        var out = { hur: [], se: null, nfip: null, stc: stc, decl: null, pif: null, years: {} };
         if (r[0] && r[1]) {
           D.events.forEach(function (e) {
             if (!e.tracks) return;
@@ -340,12 +369,20 @@
           });
           var wy = Object.keys(byY).sort(function (a, b) { return byY[b] - byY[a]; })[0];
           out.se = { g: g, prop: tot[0], crop: tot[1], worst: wy ? [+wy, byY[wy]] : null, years: r[2].years };
+          Object.keys(byY).forEach(function (y) { (out.years[y] = out.years[y] || { se: 0, nf: 0, d: [] }).se += byY[y]; });
         }
         if (r[3]) {
           var rows = r[3][cz.slice(3)] || [], cl = 0, pd = 0, wy2 = null;
           rows.forEach(function (x) { cl += x[1]; pd += x[2]; if (!wy2 || x[2] > wy2[1]) wy2 = [x[0], x[2]]; });
           out.nfip = { claims: cl, paid: pd, worst: wy2, first: rows.length ? rows[0][0] : null };
+          rows.forEach(function (x) { (out.years[x[0]] = out.years[x[0]] || { se: 0, nf: 0, d: [] }).nf += x[2]; });
         }
+        if (r[4]) {
+          var dl = (r[4][cz.slice(3)] || []), types = {};
+          dl.forEach(function (x) { if (x[4] === "DR" || x[4] === "EM" || x[4] === "FM") { types[x[1]] = (types[x[1]] || 0) + 1; var y = x[0].slice(0, 4); (out.years[y] = out.years[y] || { se: 0, nf: 0, d: [] }).d.push(x); } });
+          out.decl = { rows: dl, types: types, major: dl.filter(function (x) { return x[4] === "DR"; }).length };
+        }
+        if (r[5] && r[5][stc]) { var pf = r[5][stc][cz.slice(3)]; if (pf) out.pif = { cif: pf[0], rate: pf[1], structures: pf[2], asof: r[5].as_of }; }
         P.loss = out; if (again) again();
       });
     }
@@ -369,6 +406,25 @@
       any = true;
       h += "<p><b>" + money(x.nfip.paid, "USD") + "</b> paid on " + int(x.nfip.claims) + " NFIP flood claims in this county since " + x.nfip.first + (x.nfip.worst ? ", most in " + x.nfip.worst[0] + " (" + money(x.nfip.worst[1], "USD") + ")" : "") + ".</p>" +
         "<p class='muted small'>Paid building, contents and ICC amounts on National Flood Insurance Program policies only. <a href='https://www.fema.gov/about/openfema/data-sets' target='_blank' rel='noopener noreferrer'>FEMA OpenFEMA ↗</a></p>";
+    }
+    if (x.pif && x.pif.cif) {
+      any = true;
+      var yrs = x.nfip && x.nfip.first ? Math.max(1, new Date().getFullYear() - x.nfip.first + 1) : null;
+      h += "<p><b>" + int(x.pif.cif) + "</b> NFIP residential policies in force, " + (x.pif.rate * 100).toFixed(1) + "% of the county's " + int(x.pif.structures) + " homes" + (x.pif.asof ? " (" + esc(x.pif.asof.slice(0, 7)) + ")" : "") + "." +
+        (yrs && x.nfip.paid ? " Claims paid average about <b>" + money(x.nfip.paid / yrs / x.pif.cif, "USD") + "</b> a year per policy in force today, a rough loss rate since the count of policies has changed over the years." : "") + "</p>" +
+        "<p class='muted small'>Take-up below about 20% means most flood losses here are uninsured, or insured privately. FEMA OpenFEMA NFIP residential penetration rates.</p>";
+    }
+    if (x.decl && x.decl.rows.length) {
+      any = true;
+      var tk = Object.keys(x.decl.types).sort(function (a, b) { return x.decl.types[b] - x.decl.types[a]; });
+      h += "<p><b>" + int(x.decl.major) + "</b> major disaster declaration" + (x.decl.major === 1 ? "" : "s") + " for this county since 1953" + (tk.length ? ", most for " + tk.slice(0, 3).map(function (k) { return esc(k.toLowerCase()) + " (" + x.decl.types[k] + ")"; }).join(", ") : "") + ".</p>" +
+        "<ul class='lnear'>" + x.decl.rows.filter(function (d) { return d[4] === "DR"; }).slice(0, 4).map(function (d) { return "<li>" + esc(d[0].slice(0, 7)) + " <b>" + esc(d[2]) + "</b> <span class='muted'>DR-" + esc(d[3]) + "</span></li>"; }).join("") + "</ul>";
+    }
+    var yk = Object.keys(x.years || {}).filter(function (y) { var o = x.years[y]; return o.se + o.nf > 0 || o.d.length; }).sort(function (a, b) { var A = x.years[a], B = x.years[b]; return (B.se + B.nf + B.d.length * 1e5) - (A.se + A.nf + A.d.length * 1e5); }).slice(0, 8).sort().reverse();
+    if (yk.length >= 2) {
+      h += "<h4>Worst years here</h4><table class='ltbl lyrs'><thead><tr><th>Year</th><th>NWS damage</th><th>NFIP paid</th><th>Declarations</th></tr></thead><tbody>" + yk.map(function (y) {
+        var o = x.years[y]; return "<tr><td>" + esc(y) + "</td><td>" + (o.se ? money(o.se, "USD") : "<span class='muted'>–</span>") + "</td><td>" + (o.nf ? money(o.nf, "USD") : "<span class='muted'>–</span>") + "</td><td>" + (o.d.length ? esc(o.d.map(function (d) { return d[1]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(", ")) : "<span class='muted'>–</span>") + "</td></tr>"; }).join("") +
+        "</tbody></table><p class='muted small'>Years ranked by NWS-recorded damage plus NFIP claims paid, with federal declarations; dollars of each year. Sources: NOAA NCEI Storm Events, FEMA OpenFEMA. These are proxies for loss, not insured loss.</p>";
     }
     if (!any) h += "<p class='muted small'>" + (x.stc ? "No losses on file for this county yet." + (x.se === null ? " County damage and flood claims appear once Actions > losses has run." : "") : "County loss records cover the United States. Hurricane losses show for any place within 150 km of a billion-dollar storm's track.") + "</p>";
     return h + "<button type='button' class='chip' data-sheet='losses'>Open Losses</button>";

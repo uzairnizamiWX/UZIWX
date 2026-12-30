@@ -30,6 +30,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fields import ARCHIVE, CYCLES, DOMAIN, FIELDS, HOURS, KEEP_RUNS  # noqa: E402
+import derived  # noqa: E402
 import encode  # noqa: E402
 
 SOURCE = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"   # NOAA Open Data on AWS (public, no key)
@@ -151,6 +152,19 @@ def process(src, cycle, fid, fh, workdir):
     f = FIELDS[fid]
     out = workdir / fid / f"f{fh:03d}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if f["gfs"].get("derived"):      # precipitation-type flag only; the field is built from apcp afterwards
+        if fh == 0:
+            return fid, fh, None, None, None, 0, None
+        g = f["gfs"]
+        idx = get_idx(src, f"{cycle:%Y%m%d%H}", fh)
+        try:
+            rng = idx_range(idx, g["var"], g["level"])
+        except KeyError:
+            return fid, fh, None, None, None, 0, None
+        vals, lats, lons = decode_grib(http(file_url(src, cycle, fh), rng))
+        sub, slat, _ = encode.subset(vals, lats, lons, DOMAIN)
+        np.save(workdir / fid / f"cat_{fh:03d}.npy", np.clip(np.nan_to_num(encode.to_mercator_rows(sub, slat, DOMAIN)), 0, 1).astype(np.float32))
+        return fid, fh, None, None, None, 0, None
     if f["gfs"].get("accum"):
         if fh == 0:
             return fid, fh, None, 0.0, 0.0, 0, (0, 0)   # nothing has accumulated yet
@@ -300,6 +314,15 @@ def main():
             lo, hi, miss = accumulate(fid, hours, shapes[fid], work)
             stats[fid] = [lo, hi]
             failed += [f"{fid} f{fh:03d}: no bucket chain" for fh in miss if not any(x.startswith(f"{fid} f{fh:03d}") for x in failed)]
+    for fid in fields:   # snow and freezing rain from the precipitation totals and type flags
+        if FIELDS[fid]["gfs"].get("derived"):
+            if "apcp" not in shapes:
+                failed.append(f"{fid}: needs apcp in the same run"); continue
+            d = work / fid
+            wts = {int(p.stem[4:]): np.load(p) for p in d.glob("cat_*.npy")}
+            done, mx = derived.build(fid, hours, lambda h: work / "apcp" / f"f{h:03d}.png", FIELDS["apcp"], wts, lambda h: d / f"f{h:03d}.png", FIELDS[fid])
+            if done:
+                shapes[fid] = shapes["apcp"]; stats[fid] = [0.0, mx]
     if failed:
         print("FAILED:\n  " + "\n  ".join(failed[:20]))
         if len(failed) > len(hours) * len(fields) // 10:

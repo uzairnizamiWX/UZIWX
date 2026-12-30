@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.13.0: three ways in, hail swaths, county loss history, storm analogs, rough losses, Mexico alerts, snow and ice, AIFS (includes 0.12)
+
+- Three ways in: a first-visit card and a "Start here" row in Views: Event now (radar, warnings, outlook, storms, hail swaths and reports, flown to the action), Check a location (search or click for the point report) and Review a portfolio (the lab's exposure overlay). The existing layers are untouched; the doors just turn on the right ones.
+- Hail swaths (MRMS MESH): the radar-estimated largest hail over the last 24 hours or any day (12z to 12z) since the archive starts, on the map and, in the lab, against the portfolio by size band with a rough loss. Built hourly by the new mesh workflow; past seasons can be backfilled.
+- Forecast against climate on the map: one layer ranks the GFS or ECMWF peak gust or 24 h rain against ERA5 days in the same month at every place, using the 0.12 climate percentiles.
+- SPC outlook: day 1, 2 or 3 from the same layer.
+- Snow and ice: GFS and ECMWF snowfall (10:1) and freezing rain totals, derived from each model's precipitation and precipitation type; storm reports now show snow and freezing rain reports (NWS, including spotters, CoCoRaHS and cooperative observers). The Winter storm view uses them.
+- County loss history in the point report: FEMA disaster declarations since 1953, NFIP policies in force and take-up with a rough loss per policy, and the worst years here (NWS damage, NFIP paid, declarations side by side).
+- This storm against history: model track popups list the closest past billion-dollar storms with what they cost; in the lab, each can be run as a scenario.
+- Rough losses: scenarios, the scenario report and hail rows give TIV times a damage ratio, adjusted by construction, with a range. Editable; labelled as a quick sizing, not a catastrophe model.
+- Storm surge scenario: the FEMA Modeling Task Force's observed Hurricane Sandy surge extent (New Jersey and New York).
+- Mexico alerts (SMN, CONAGUA) by state from SMN's official CAP feed, refreshed every 30 minutes with the Europe warnings.
+- ECMWF AIFS, the AI model (open data, CC BY 4.0): pressure, 500 mb height, temperature and precipitation, 6-hourly, 2 runs kept (about 0.2 GB).
+- Fixed: a layer's opacity slider no longer overrides the style's own rules (areas with no warning stay faint).
+- Data self-check now also covers AIFS, hail swaths, Mexico alerts and FEMA declarations.
+
+### From 0.12.0 (not deployed separately)
+
+- Compare two portfolios (lab): load portfolio B from a file next to the one already loaded, or make a synthetic pair, where B is the synthetic sample a year on (locations lost, values changed, new business written) following one of four stories: a renewal year, a growth push into Florida and the Gulf, an expansion in Japan, or pulling back. The panel shows totals and what moved (kept, lost, new); the map switches between A, B and the change per hexagon; a comparison report and CSV set A against B for the mix, the largest moves, today's hazards, the history layers, scenarios and past billion-dollar hurricanes. B runs in its own worker and never leaves the browser.
+- Scenario library (lab): Save to my library keeps a footprint in this browser; Run all and add to the report counts every saved footprint against whatever portfolio is loaded. The library can be downloaded and loaded in another browser.
+- New ready-made footprints: six tornadoes (Joplin 2011, Tuscaloosa-Birmingham 2011, Moore 2013, Mayfield 2021, Rolling Fork 2023, Greenfield 2024) from the NWS surveyed paths, counted within half the surveyed width, and six wildfires (Camp, Tubbs, Woolsey, Marshall, Palisades, Eaton) from the NIFC perimeters. A Sandy surge footprint was left out: no official surge polygon could be confirmed.
+- Forecast against climate (lab): each location's peak gust and wettest 24 hours are ranked among ERA5 days in the same month, 1995 to 2024, with new rows for the 95th to 99th and above the 99th percentile, map colours and CSV columns. Built once by the new climo-era5 workflow (needs a free Copernicus CDS key).
+- Ensemble chances (lab): the share of the 31 GEFS members with a 40, 58 or 74 mph gust, or 2, 4 or 8 in of rain in 24 hours, within 7 days, as likely (50% or more) and possible (10 to 50%) rows, map colours and CSV columns. Built twice a day by the new models-gefs workflow.
+- Data self-check (lab): one button asks the loss record, flood claims, hurricane tracks, GFS, ECMWF, GEFS, ERA5 percentiles, ENSO and the flood and tornado relays whether they answer and how fresh they are.
+- Fixed: live radar could show straight seams, with neighbouring tiles from different scans. The live frame used IEM's moving "latest" tiles, which are cached tile by tile; it now uses the newest composite IEM reports by its time stamp, so every tile shows the same scan, and moves to the next scan every few minutes.
+- Includes everything in 0.11.2 to 0.11.5.
+
 ## 0.11.5: scenarios explained
 
 - Scenarios: a one-line explanation in the panel and the card, and a "How to use it" list (pick a footprint, read the first box, move it, keep the ones that matter). The same steps are in the Guide under "Scenarios in the lab: how to use".

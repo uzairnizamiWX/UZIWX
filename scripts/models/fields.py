@@ -100,6 +100,30 @@ FIELDS = {
         "decimals": 0,
         "contour": {"interval": 5, "base": 0},
     },
+    # Derived after the run is processed (scripts/models/derived.py): new precipitation in each step,
+    # counted where the model's precipitation type is snow or freezing rain. Needs apcp in the same run.
+    "snow": {
+        "name": "Snowfall since run start (10:1 ratio)",
+        "units": "in",
+        "gfs": {"derived": True, "var": "CSNOW", "level": "surface"},
+        "ecmwf": {"derived": True, "param": "ptype", "levtype": "sfc"},
+        "convert": lambda x: x,
+        "offset": 0.0,
+        "scale": 0.01,                        # 0 to 655 in
+        "palette": "snow",
+        "decimals": 1,
+    },
+    "ice": {
+        "name": "Freezing rain since run start (liquid)",
+        "units": "in",
+        "gfs": {"derived": True, "var": "CFRZR", "level": "surface"},
+        "ecmwf": {"derived": True, "param": "ptype", "levtype": "sfc"},
+        "convert": lambda x: x,
+        "offset": 0.0,
+        "scale": 0.001,                       # 0 to 65 in
+        "palette": "ice",
+        "decimals": 2,
+    },
     # Wind components for the animated wind layer (not drawn as colour maps). mph, east and north.
     "u10": {
         "name": "10 m wind, east component",

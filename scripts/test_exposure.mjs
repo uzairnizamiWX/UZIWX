@@ -79,6 +79,26 @@ const fr = await ask({ type: "forecastRows" }), r74 = fr.data.rows.find((r) => r
 check(fset.data[0].inDom === 18 && r74.n === 1 && r74.top[0].id === "Y2090" && r100.n === 1, "forecast rows", { fset, r74, r100 });
 const fcsv = await (await ask({ type: "forecastCsv" })).blob.text();
 check(/GFS_PeakGust_mph/.test(fcsv) && /Y2090/.test(fcsv) && fcsv.trim().split("\n").length === 2, "forecast CSV", fcsv);
+// climate ranks (ERA5 percentiles, worked out on the page) carried per location
+const gpc = new Float32Array(W * H).fill(60), rpc = new Float32Array(W * H).fill(NaN); gpc[pxOf(-95.37, 29.76)] = 99.5; rpc[pxOf(-95.37, 29.76)] = 97;
+await ask({ type: "forecast", grids: [{ model: "gfs", run: "2026123000", runTime: "2026-12-30T00:00:00Z", domain: dom, w: W, h: H, gust, gustHr: z, rain, rainHr: z, rp, gpc, rpc, pcMonth: 12, pcYears: "1995 to 2024" }] });
+const fp = (await ask({ type: "forecastRows" })).data, g99 = fp.rows.find((r) => /gust above the 99th/.test(r.label)), q95 = fp.rows.find((r) => /24 h at the 95th/.test(r.label));
+check(g99 && g99.n === 1 && q95 && q95.n === 1 && fp.meta.gfs.hasPc && fp.meta.gfs.pcMonth === 12, "forecast against climate rows", fp.meta);
+const fpc = await (await ask({ type: "forecastCsv" })).blob.text();
+check(/GFS_PeakGust_Percentile/.test(fpc) && />99,97/.test(fpc), "forecast CSV has the climate ranks", fpc);
+// GEFS chances
+const pg58 = new Float32Array(W * H).fill(0), pr4 = new Float32Array(W * H).fill(0); pg58[pxOf(-95.37, 29.76)] = 64.5; pr4[pxOf(-95.37, 29.76)] = 19.4;
+const es = (await ask({ type: "ensemble", grid: { model: "gefs", run: "2026123000", runTime: "2026-12-30T00:00:00Z", members: 31, domain: dom, w: W, h: H, grids: { pgust58: pg58, prain4: pr4 } } })).data;
+const er = (await ask({ type: "forecastRows" })).data, eL = er.rows.find((r) => /^Likely.*58 mph/.test(r.label)), eP = er.rows.find((r) => /^Possible.*4 in/.test(r.label));
+check(es.inDom === 18 && eL.n === 1 && eL.top[0].id === "Y2090" && Math.abs(eL.top[0].chance - 64.5) < 0.01 && eP.n === 1 && er.meta.gefs.members === 31, "ensemble chances rows", { es, eL, meta: er.meta });
+const ecsv = await (await ask({ type: "forecastCsv" })).blob.text();
+check(/GEFS_Chance_Gust58mph_pct/.test(ecsv) && /,65,19/.test(ecsv), "forecast CSV has the ensemble chances", ecsv.slice(0, 900));
+// hail swath (or any raster on its own grid): locations and TIV by value band
+const hv = new Float32Array(W * H).fill(0); hv[pxOf(-95.37, 29.76)] = 2.1;
+const hb = (await ask({ type: "raster", grid: { domain: dom, w: W, h: H, vals: hv }, bands: [[1, 1.75, "a"], [1.75, 2.5, "b"]] })).data;
+check(hb[0].n === 0 && hb[1].n === 1 && hb[1].top[0].id === "Y2090" && hb[1].cons.length, "raster bands (hail) per location", hb);
+const gc = (await ask({ type: "groups", groups: [{ key: "g", geoms: [{ type: "Point", coordinates: [-95.37, 29.76] }], km: 5 }] })).data[0];
+check(gc.n >= 1 && Array.isArray(gc.cons) && gc.cons.length >= 1, "groups carry the construction mix (for rough losses)", gc);
 // scenario shift: 111 km north is about one degree
 const sh = await ask({ type: "shift", geoms: [{ type: "Point", coordinates: [-75, 40] }], dx: 0, dy: 111.195 });
 check(Math.abs(sh.data[0].coordinates[1] - 41) < 1e-6, "scenario shift", sh.data);
@@ -110,5 +130,20 @@ check(/IN_AE,.*,AE,"AE: 1% annual chance[^"]*",Y/.test(fzcsv) && /FLOODWAY,.*AE 
 const fv = (await ask({ type: "view", box: [-83, 27, -82, 28.5], limit: 100 })).data;
 check(fv.fc.features.every((f) => f.properties.fz > 0), "map points carry their flood zone");
 
+// Comparing two portfolios: a synthetic pair, matched by LocNumber, and a self-match by position.
+await ask({ type: "sample", n: 20000 });
+const pk = await ask({ type: "keys", byId: true });
+const pb = await ask({ type: "sample", n: 20000, variant: { drop: 0.1, growth: 0.05, add: 0.2, share: 0.8, region: ["Miami", "Houston"] }, name: "B" });
+const pm = (await ask({ type: "match", keys: pk.keys, tiv: pk.tiv, byId: true })).data;
+check(pm.kept.n + pm.lost.n === 20000 && pm.kept.n + pm.added.n === pb.summary.n, "pair: kept plus lost is A, kept plus new is B", pm);
+check(Math.abs(pm.lost.n / 20000 - 0.1) < 0.015 && pm.added.n === 4000, "pair: about 10% lost and 20% new", pm);
+check(Math.abs(pm.kept.b / pm.kept.a - 1.05) < 0.01, "pair: kept values up about 5%", [pm.kept.a, pm.kept.b]);
+check(near(pm.kept.b + pm.added.tiv, pb.summary.tiv), "pair: B total is kept plus new", [pm.kept.b + pm.added.tiv, pb.summary.tiv]);
+check(pm.added.top.filter((r) => r.city === "Miami" || r.city === "Houston").length >= 5, "pair: new business mostly in the chosen cities", pm.added.top.map((r) => r.city));
+check(/^SAMPLE-000/.test(pm.ups[0].id) && pm.ups[0].b > pm.ups[0].a, "pair: kept locations keep their LocNumber", pm.ups[0]);
+check(pb.hex.mid.features.every((f) => typeof f.properties.k === "string") && pb.summary.all.ctry.length >= pb.summary.ctry.length, "hexagons carry a key and the summary has full lists");
+const sk = await ask({ type: "keys", byId: false }), sm = (await ask({ type: "match", keys: sk.keys, tiv: sk.tiv, byId: false })).data;
+check(sm.lost.n === 0 && sm.added.n === 0 && near(sm.kept.a, sm.kept.b), "a portfolio matched against itself by position is unchanged", sm.kept);
+
 if (bad) process.exit(1);
-console.log("exposure reader test passed: xlsx, shapefile, csv, parquet (with text read back), polygon, radius, line, view, hexagons, data quality, forecast, scenarios, hotspots; 1M sample in " + secs.toFixed(1) + " s");
+console.log("exposure reader test passed: xlsx, shapefile, csv, parquet (with text read back), polygon, radius, line, view, hexagons, data quality, forecast, scenarios, hotspots, hail bands, portfolio comparison; 1M sample in " + secs.toFixed(1) + " s");

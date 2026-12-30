@@ -30,6 +30,13 @@ claims = [{"yearOfLoss": 2020, "dateOfLoss": "2020-08-27T00:00:00.000Z", "state"
            "amountPaidOnBuildingClaim": 400000, "amountPaidOnContentsClaim": 0}, {"yearOfLoss": 2021, "state": "NJ", "countyCode": "34025",
            "dateOfLoss": "2021-09-01", "floodEvent": "", "netBuildingPaymentAmount": 5000}]
 (r / "fema" / "v3" / "NfipClaims").write_text(json.dumps({"NfipClaims": claims}))
+(r / "fema" / "v2").mkdir(exist_ok=True)
+(r / "fema" / "v2" / "DisasterDeclarationsSummaries").write_text(json.dumps({"DisasterDeclarationsSummaries": [
+    {"fipsStateCode": "40", "fipsCountyCode": "027", "declarationDate": "2013-05-20T00:00:00.000Z", "incidentType": "Severe Storm", "declarationTitle": "SEVERE STORMS, TORNADOES", "disasterNumber": 4117, "declarationType": "DR"},
+    {"fipsStateCode": "40", "fipsCountyCode": "027", "declarationDate": "2013-05-20T00:00:00.000Z", "incidentType": "Severe Storm", "declarationTitle": "SEVERE STORMS, TORNADOES", "disasterNumber": 4117, "declarationType": "DR"},
+    {"fipsStateCode": "40", "fipsCountyCode": "000", "declarationDate": "2020-03-13T00:00:00.000Z", "incidentType": "Biological", "declarationTitle": "COVID-19", "disasterNumber": 3434, "declarationType": "EM"}]}))
+(r / "fema" / "v1" / "NfipResidentialPenetrationRates").write_text(json.dumps({"NfipResidentialPenetrationRates": [
+    {"fipsCode": "22023", "resContractsInForce": 1500, "resPenetrationRate": 0.3123, "totalResStructures": 4800, "asOfDate": "2025-06-30T00:00:00.000Z"}]}))
 PY
 python3 scripts/losses/build_events.py --noaa "$T/noaa.csv" --out "$T/events.json"
 PORT=$(python3 -c "import socket;s=socket.socket();s.bind(('',0));print(s.getsockname()[1])")
@@ -61,5 +68,7 @@ nt = json.load(open(o / "nfip" / "TX.json")); assert nt["245"] == [[2020, 1, 400
 evs = json.load(open(o / "nfip-events.json"))["events"]
 assert evs[0]["event"] == "Hurricane Laura" and evs[0]["paid"] == 3550000 and evs[0]["states"][0] == ["LA", 3150000] and evs[0]["first"] == "2020-08-27", evs
 meta = json.load(open(o / "meta.json")); assert meta["nfip"]["entity"] == "NfipClaims" and meta["storm_events"]["years"] == [2020, 2020], meta
-print("loss pipeline test passed: NOAA file layout, Florida figures, track names, Storm Events by county and zone, NFIP by county and event")
+dc = json.load(open(o / "decl" / "OK.json")); assert dc["027"] == [["2013-05-20", "Severe Storm", "Severe Storms, Tornadoes", 4117, "DR"]] and dc["000"][0][4] == "EM", dc
+pf = json.load(open(o / "nfip-pif.json")); assert pf["LA"]["023"] == [1500, 0.3123, 4800] and pf["as_of"] == "2025-06-30", pf
+print("loss pipeline test passed: NOAA file layout, Florida figures, track names, Storm Events by county and zone, NFIP by county and event, declarations, NFIP take-up")
 PY

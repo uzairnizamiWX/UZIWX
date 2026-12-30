@@ -6,6 +6,8 @@ Writes (to R2, or a local folder for testing):
                                   by year and peril group, 1996 on (NOAA NCEI, public domain)
   models/losses/nfip/{ST}.json    NFIP flood claims paid by county and year (OpenFEMA, public domain)
   models/losses/nfip-events.json  NFIP claims paid by named flood event and year, with dates and top states
+  models/losses/decl/{ST}.json    FEMA disaster declarations by county (and statewide, key 000) since 1953
+  models/losses/nfip-pif.json     NFIP residential contracts in force and take-up rate by county (exposure proxy)
   models/losses/meta.json         what was built and when
 
   python scripts/losses/county.py --out r2
@@ -159,6 +161,54 @@ def nfip(base, y0):
     return by_cty, events, {"entity": name, "version": ver, "claims": n}
 
 
+def fema_pages(url, name, select, top=10000):
+    skip = 0
+    while True:
+        page = json.loads(http(f"{url}?$select={select}&$top={top}&$skip={skip}&$metadata=off"))
+        rows = page.get(name) or next((v for v in page.values() if isinstance(v, list)), [])
+        yield from rows
+        skip += len(rows)
+        if len(rows) < top:
+            break
+
+
+def declarations(base):
+    """FEMA declarations (major disaster DR, emergency EM, fire management FM) per county, one row per
+    declaration: [date, incident type, title, disaster number, kind]."""
+    out, n = {}, 0
+    sel = "fipsStateCode,fipsCountyCode,declarationDate,incidentType,declarationTitle,disasterNumber,declarationType"
+    for r in fema_pages(f"{base}/v2/DisasterDeclarationsSummaries", "DisasterDeclarationsSummaries", sel):
+        st = FIPS.get(str(r.get("fipsStateCode") or "").zfill(2))
+        if not st:
+            continue
+        cty = str(r.get("fipsCountyCode") or "000").zfill(3)[-3:]
+        row = [str(r.get("declarationDate") or "")[:10], r.get("incidentType") or "", str(r.get("declarationTitle") or "")[:80].title(),
+               r.get("disasterNumber"), r.get("declarationType") or ""]
+        lst = out.setdefault(st, {}).setdefault(cty, [])
+        if row not in lst:
+            lst.append(row); n += 1
+    for st in out.values():
+        for lst in st.values():
+            lst.sort(reverse=True)
+    return out, n
+
+
+def penetration(base):
+    """NFIP residential contracts in force and take-up (share of residential structures insured) by county."""
+    out, asof = {}, None
+    sel = "fipsCode,resContractsInForce,resPenetrationRate,totalResStructures,asOfDate"
+    for r in fema_pages(f"{base}/v1/NfipResidentialPenetrationRates", "NfipResidentialPenetrationRates", sel):
+        f = str(r.get("fipsCode") or "")
+        if len(f) != 5:
+            continue
+        st = FIPS.get(f[:2])
+        if not st:
+            continue
+        out.setdefault(st, {})[f[2:]] = [int(r.get("resContractsInForce") or 0), round(float(r.get("resPenetrationRate") or 0), 4), int(r.get("totalResStructures") or 0)]
+        asof = asof or str(r.get("asOfDate") or "")[:10]
+    return out, asof
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
@@ -167,6 +217,7 @@ def main():
     ap.add_argument("--from", dest="y0", type=int, default=1996, help="first year (Storm Events records every event type from 1996)")
     ap.add_argument("--nfip-from", type=int, default=1978)
     ap.add_argument("--skip-nfip", action="store_true")
+    ap.add_argument("--skip-fema", action="store_true", help="skip declarations and NFIP take-up")
     a = ap.parse_args()
     store = store_for(a.out)
     y1 = dt.date.today().year
@@ -186,6 +237,22 @@ def main():
         store.put("models/losses/nfip-events.json", json.dumps({"generated": meta["generated"], "events": events}, separators=(",", ":")).encode(),
                   "application/json", "public, max-age=86400")
         meta["nfip"] = {**info, "states": len(cty), "events": len(events)}
+    if not a.skip_fema:
+        try:
+            dec, nd = declarations(a.fema_base)
+            for st, d in dec.items():
+                store.put(f"models/losses/decl/{st}.json", json.dumps({"state": st, "rows": "date, incident type, title, disaster number, kind (DR major disaster, EM emergency, FM fire management)", **d},
+                                                                       separators=(",", ":")).encode(), "application/json", "public, max-age=86400")
+            meta["declarations"] = {"records": nd, "states": len(dec)}
+        except Exception as e:  # noqa: BLE001
+            print("declarations failed:", e); meta["declarations"] = {"error": str(e)[:200]}
+        try:
+            pif, asof = penetration(a.fema_base)
+            store.put("models/losses/nfip-pif.json", json.dumps({"as_of": asof, "rows": "residential contracts in force, take-up rate, residential structures", **pif},
+                                                              separators=(",", ":")).encode(), "application/json", "public, max-age=86400")
+            meta["nfip_pif"] = {"as_of": asof, "states": len(pif)}
+        except Exception as e:  # noqa: BLE001
+            print("NFIP take-up failed:", e); meta["nfip_pif"] = {"error": str(e)[:200]}
     store.put("models/losses/meta.json", json.dumps(meta).encode(), "application/json", "no-cache")
     print("done:", json.dumps(meta))
 

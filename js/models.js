@@ -67,6 +67,30 @@
     PALETTES["diff_" + f] = { step: true, clampLow: true, diverging: true, stops: st };
   });
 
+  // Snowfall (in) and freezing rain (in of liquid)
+  PALETTES.snow = { step: true, units: "in", stops: [[0.1, 200, 225, 245, 150], [1, 150, 200, 240, 185], [2, 100, 165, 230, 200], [4, 60, 120, 215, 210],
+    [6, 90, 80, 200, 215], [8, 140, 70, 195, 220], [12, 190, 80, 190, 225], [18, 230, 120, 200, 230], [24, 250, 190, 230, 235], [36, 255, 240, 255, 240]] };
+  PALETTES.ice = { step: true, units: "in", stops: [[0.01, 255, 200, 230, 160], [0.05, 252, 170, 215, 180], [0.1, 250, 140, 200, 195], [0.25, 230, 70, 160, 215], [0.5, 190, 30, 120, 225],
+    [0.75, 140, 20, 110, 230], [1, 90, 20, 90, 235], [1.5, 255, 255, 255, 240]] };
+  // Hail size (MESH, in): quarter (severe from 1 in), golf ball, baseball
+  PALETTES.mesh = { step: true, units: "in", stops: [[0.25, 120, 220, 140, 150], [0.75, 250, 230, 62, 195], [1, 250, 170, 42, 215], [1.5, 240, 100, 32, 225],
+    [2, 220, 32, 32, 230], [2.75, 190, 30, 150, 235], [4, 255, 255, 255, 240]] };
+  // Rank against climate (percentile of the day): only the unusual end is coloured
+  PALETTES.pct = { step: true, units: "%", stops: [[75, 150, 205, 240, 110], [85, 170, 220, 200, 150], [90, 250, 220, 80, 190], [93, 250, 185, 60, 205], [95, 250, 150, 40, 215], [98, 240, 90, 40, 225], [99, 230, 40, 40, 230], [99.5, 200, 40, 190, 235]] };
+  // Where each value falls among a set of percentile grids (pcts ascending, e.g. 50, 75, 90, 95, 99):
+  // linear between them, 49 below the first, 99.5 above the last, NaN without a climate value or (rain) a dry value.
+  function pctRank(vals, grids, P) {
+    var n = vals.length, out = new Float32Array(n).fill(NaN), k;
+    for (var i = 0; i < n; i++) {
+      var v = vals[i]; if (!(v === v)) continue;
+      var lo = grids[0][i]; if (!(lo === lo)) continue;
+      if (v < lo || v <= 0) { out[i] = 49; continue; }
+      for (k = 1; k < P.length; k++) { var hi = grids[k][i]; if (!(hi === hi)) break; if (v < hi) { out[i] = P[k - 1] + (P[k] - P[k - 1]) * (hi > lo ? (v - lo) / (hi - lo) : 0); break; } lo = hi; }
+      if (k === P.length) out[i] = 99.5;
+    }
+    return out;
+  }
+
   // Return-period classes for 24 h rain: value = largest ARI (years) whose depth the rain reaches.
   PALETTES.rp = { step: true, units: "yr", stops: [[1, 155, 231, 255, 190], [2, 76, 201, 240, 205], [5, 255, 214, 10, 215],
     [10, 255, 159, 28, 220], [25, 247, 37, 133, 225], [50, 181, 23, 158, 230], [100, 255, 255, 255, 235]] };
@@ -217,7 +241,7 @@
     return bd <= gap * 1800000 ? hs[best] : null;
   };
 
-  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema, hourFor: hourFor, classifyRP: classifyRP };
+  var api = { PALETTES: PALETTES, colourAt: colourAt, decodeRGBA: decodeRGBA, grid: grid, contours: contours, extrema: extrema, hourFor: hourFor, classifyRP: classifyRP, pctRank: pctRank };
 
   // ---------- browser layer controller ----------
   if (typeof window !== "undefined") {
@@ -269,6 +293,7 @@
     }
     // Climatology grids (e.g. "atlas14"): manifest plus every grid, loaded once.
     var climos = {};
+    api.loadValues = loadValues;   // used by the lab for the GEFS chance grids
     api.climo = function (name) {
       if (!climos[name]) {
         climos[name] = fetch(BASE + "climo/" + name + "/manifest.json")
@@ -298,7 +323,7 @@
           var p = loadValues(BASE + "climo/" + name + "/" + m.grids[key] + "?v=" + (m.version || 1), m.offset, m.scale, m.nodata);
           p.catch(function () { cgrid.delete(k); });
           cgrid.set(k, p);
-          while (cgrid.size > 4) cgrid.delete(cgrid.keys().next().value);
+          while (cgrid.size > 12) cgrid.delete(cgrid.keys().next().value);
         }
         return cgrid.get(k).then(function (g) { return { m: m, g: g }; });
       });

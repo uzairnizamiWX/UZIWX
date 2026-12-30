@@ -118,3 +118,18 @@ body.lab .wide.labgo{display:none}
 .xhow>summary{cursor:pointer;color:var(--hot);font-weight:600}
 .xhow ol{padding-left:18px;margin:6px 0}.xhow li{margin:5px 0;line-height:1.4}
 .xscard>.btnrow:last-child{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:10px 14px 12px;background:var(--glass2);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+/* portfolio comparison */
+.xramp.chg{background:linear-gradient(90deg,#1f5fff,#3f8cff,#7fc7ff,#4a4560,#ffd34d,#ff8a1a,#ff3b3b)}
+.xup{color:#ffb35c}.xdn{color:#7fc7ff}
+.xcview{margin:8px 0}
+.xcstory{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);margin:6px 0}
+.xcstory select{width:100%;max-width:100%}
+.xcmpt td:nth-child(n+2){white-space:nowrap}
+.xcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:4px 22px}
+.xcgrid .tbl{width:100%}
+.xlib li b .ghost{min-height:24px;padding:0 6px;font-size:15px;line-height:1}
+/* data self-check */
+#xKwrap{margin-top:12px}
+.xchkt td{vertical-align:top}
+.xdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#4a4560;margin-top:4px}
+.xk-ok .xdot{background:#3ccf8e}.xk-warn .xdot{background:#ffd34d}.xk-bad .xdot{background:#ff5a5f}

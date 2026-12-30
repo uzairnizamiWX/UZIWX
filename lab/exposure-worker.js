@@ -318,8 +318,18 @@ var CUM_O = [];
 (function () { var t = 0; OCCS.forEach(function (o) { t += o[6]; CUM_O.push(t); }); CUM_O.tot = t; })();
 var OUTSKIRTS = { Warehouse: 0.45, "Light manufacturing": 0.45, "Data center": 0.5, School: 0.15, Hospital: 0.05 };
 function pickCum(cum, u) { var x = u * cum.tot, lo = 0, hi = cum.length - 1; while (lo < hi) { var mid = (lo + hi) >> 1; if (cum[mid] < x) lo = mid + 1; else hi = mid; } return lo; }
+// Portfolio B of a synthetic pair: rows past SRC.n0 are new business, a share of it in the chosen cities.
+function metroFor(i) {
+  var v = SRC && SRC.v;
+  if (v && i >= SRC.n0 && v.region && v.region.length && hash(i, 42) < v.share) {
+    var w = v.region.map(function (k) { return METROS[k][5]; }), t = w.reduce(function (a, b) { return a + b; }, 0), u = hash(i, 43) * t;
+    for (var k = 0; k < w.length; k++) { u -= w[k]; if (u <= 0) return METROS[v.region[k]]; }
+    return METROS[v.region[v.region.length - 1]];
+  }
+  return METROS[pickCum(CUM_M, hash(i, 1))];
+}
 function sampleCore(i) {
-  var m = METROS[pickCum(CUM_M, hash(i, 1))], oi = pickCum(CUM_O, hash(i, 2)), o = OCCS[oi], sp = 0.08 + 0.22 * hash(i, 3);
+  var m = metroFor(i), oi = pickCum(CUM_O, hash(i, 2)), o = OCCS[oi], sp = 0.08 + 0.22 * hash(i, 3);
   var ll = placeIn(m, i, sp, hash(i, 5) >= (OUTSKIRTS[o[0]] || 0.08)), lat = ll[0], lon = ll[1];
   if (Math.abs(lat * 100 - Math.round(lat * 100)) < 0.004 && Math.abs(lon * 100 - Math.round(lon * 100)) < 0.004) lon += 0.00037;   // never look like rounded coordinates
   var st = o[4] + Math.floor(Math.pow(hash(i, 8), 2) * (o[5] - o[4] + 1));
@@ -334,16 +344,27 @@ function sampleText(i) {
   return { id: "SAMPLE-" + String(i + 1).padStart(8, "0"), name: co + " " + KIND[c.o[0]] + " " + c.m[0] + " " + (1 + Math.floor(hash(i, 21) * 99)), acc: co + " Holdings",
     addr: (10 + Math.floor(hash(i, 22) * 9900)) + " " + STREETS[Math.floor(hash(i, 23) * STREETS.length)], city: c.m[0], st: c.m[2], zip: "", core: c };
 }
-function makeSample(n) {
-  var p = alloc(n);
-  CONS.forEach(function (c) { dictAdd(p.consD, c); }); OCCS.forEach(function (o) { dictAdd(p.occD, o[0]); });
-  for (var i = 0; i < n; i++) {
-    var c = sampleCore(i);
-    setVals(p, i, c.lat, c.lon, c.bv, c.cv, c.bi, 0, c.yr, c.st);
-    p.cons[i] = p.consD.idx[c.cons]; p.occ[i] = p.occD.idx[c.o[0]]; p.ctry[i] = dictAdd(p.ctryD, c.m[1]);
-    if ((i & 262143) === 0) progress(5 + 85 * i / n, "Making " + n.toLocaleString() + " locations");
+// v (optional) makes portfolio B of a synthetic pair from the same n locations: a share is lost (drop), the rest keep
+// their LocNumber with values changed by `growth` (plus or minus a little per location), and `add` times n new
+// locations are written, a `share` of them in the cities listed in `region` (names).
+function makeSample(n, v) {
+  var keep = null, addN = 0, region = [];
+  if (v) {
+    region = (v.region || []).map(function (nm) { return METROS.findIndex(function (m) { return m[0] === nm; }); }).filter(function (k) { return k >= 0; });
+    keep = []; for (var q = 0; q < n; q++) if (hash(q, 40) >= (v.drop || 0)) keep.push(q);
+    addN = Math.round(n * (v.add || 0));
   }
-  SRC = { kind: "sample", n: n };
+  var total = keep ? keep.length + addN : n, p = alloc(total), src = keep ? new Int32Array(total) : null;
+  SRC = { kind: "sample", n: total, n0: n, v: v ? { region: region, share: v.share == null ? 0.6 : v.share, growth: v.growth || 0 } : null, src: src };
+  CONS.forEach(function (c) { dictAdd(p.consD, c); }); OCCS.forEach(function (o) { dictAdd(p.occD, o[0]); });
+  for (var j = 0; j < total; j++) {
+    var i = keep ? (j < keep.length ? keep[j] : n + (j - keep.length)) : j, c = sampleCore(i);
+    var g = v && i < n ? (1 + (v.growth || 0)) * Math.exp(0.05 * gauss(i, 41)) : 1;
+    if (src) src[j] = i;
+    setVals(p, j, c.lat, c.lon, Math.round(c.bv * g / 1000) * 1000, Math.round(c.cv * g / 1000) * 1000, Math.round(c.bi * g / 1000) * 1000, 0, c.yr, c.st);
+    p.cons[j] = p.consD.idx[c.cons]; p.occ[j] = p.occD.idx[c.o[0]]; p.ctry[j] = dictAdd(p.ctryD, c.m[1]);
+    if ((j & 262143) === 0) progress(5 + 85 * j / total, "Making " + total.toLocaleString() + " locations");
+  }
   progress(92, "Building the map");
   return finishLoad(p);
 }
@@ -357,7 +378,7 @@ function sampleCsv(n) {
 // ---------- text for one location (name, address): from memory, the Parquet file, or rebuilt for the sample ----------
 async function textOf(i) {
   var row = P.rowOf ? P.rowOf[i] : i;
-  if (SRC.kind === "sample") return sampleText(row);
+  if (SRC.kind === "sample") return sampleText(SRC.src ? SRC.src[row] : row);
   if (SRC.kind === "rows") return (SRC.info && SRC.info[row]) || {};
   if (SRC.kind === "parquet") {
     var keys = TEXT_KEYS.filter(function (k) { return SRC.mapping[k] != null; }), out = {};
@@ -393,7 +414,7 @@ function hexBins(s) {
   bins.forEach(function (b) {
     var cx = s * Math.sqrt(3) * (b[0] + b[1] / 2), cy = s * 1.5 * b[1], ring = [], t = b[3] + b[4] + b[5];
     for (var a = 0; a <= 6; a++) { var ang = (60 * a - 30) * D2R; ring.push(unmerc(cx + s * Math.cos(ang), cy + s * Math.sin(ang))); }
-    feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { n: b[2], tiv: t, bldg: b[3], cont: b[4], bi: b[5], lt: Math.log10(t + 1) } });
+    feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { k: b[0] + "," + b[1], n: b[2], tiv: t, bldg: b[3], cont: b[4], bi: b[5], lt: Math.log10(t + 1) } });
   });
   return { type: "FeatureCollection", features: feats };
 }
@@ -532,7 +553,9 @@ function viewPoints(b, limit) {
   eachInBox(b, function (i) {
     var t = tiv(i); if (feats.length >= limit || t < thr) return;
     var F = FC[VIEW_MODEL] || FC.gfs || FC.ecmwf, pr = { i: i, tiv: t, r: Math.sqrt(t / maxT), c: P.cons[i], o: P.occ[i], y: P.year[i], q: P.qf[i] };
-    if (F) { pr.fg = F.gust[i] === F.gust[i] ? F.gust[i] : -1; pr.fr = F.rain[i] === F.rain[i] ? F.rain[i] : -1; }
+    if (ENS && ENS.p.pgust58) pr.e58 = ENS.p.pgust58[i] === ENS.p.pgust58[i] ? ENS.p.pgust58[i] : -1;
+    if (ENS && ENS.p.prain4) pr.e4 = ENS.p.prain4[i] === ENS.p.prain4[i] ? ENS.p.prain4[i] : -1;
+    if (F) { pr.fg = F.gust[i] === F.gust[i] ? F.gust[i] : -1; pr.fr = F.rain[i] === F.rain[i] ? F.rain[i] : -1; if (F.hasPc) { pr.gp = F.gp[i] === F.gp[i] ? F.gp[i] : -1; pr.rq = F.rq[i] === F.rq[i] ? F.rq[i] : -1; } }
     if (FZ) pr.fz = FZ.cat[i];
     feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [P.lon[i], P.lat[i]] }, properties: pr });
   });
@@ -550,6 +573,8 @@ async function summary(file) {
     sb[!st ? 4 : st === 1 ? 0 : st <= 3 ? 1 : st <= 7 ? 2 : 3][1] += tv;
   }
   f.yearBands = yb.filter(function (x) { return x[1] > 0; }); f.storyBands = sb.filter(function (x) { return x[1] > 0; });
+  var full = function (arr, list) { var o = []; for (var q = 0; q < list.length; q++) if (arr[q] > 0) o.push([list[q], arr[q]]); return o.sort(function (a, b) { return b[1] - a[1]; }); };
+  f.all = { cons: full(s.cons, P.consD.list), occ: full(s.occ, P.occD.list), ctry: full(s.ctry, P.ctryD.list) };
   f.box = box; f.skipped = P.skipped; f.splitKnown = P.splitKnown; f.consList = P.consD.list; f.occList = P.occD.list; f.ctryList = P.ctryD.list; f.file = file; f.kind = SRC.kind;
   return f;
 }
@@ -628,7 +653,32 @@ async function qualityCsv(mask) {
 // ---------- forecast at each location: peak gust and wettest 24 h from our GFS and ECMWF grids ----------
 // The page sends, per model, grids over the North America domain (Mercator rows): 7-day peak gust (mph) and
 // its hour, wettest 24 h rain (in) and its hour, and that rain as an Atlas 14 return period (years, US only).
-var FC = {};
+var FC = {}, ENS = null;
+// GEFS chances (scripts/models/gefs.py): per location, the % of members over each threshold.
+var ENS_KEYS = [["pgust40", "a peak gust of 40 mph or more"], ["pgust58", "a peak gust of 58 mph or more"], ["pgust74", "a peak gust of 74 mph or more"],
+  ["prain2", "2 in or more of rain in 24 hours"], ["prain4", "4 in or more of rain in 24 hours"], ["prain8", "8 in or more of rain in 24 hours"]];
+// Locations and TIV in value bands of a raster on its own grid (hail swaths): [[min, max, label]] -> rows.
+async function rasterBands(g, bands) {
+  var S = bands.map(function () { return Sum(); });
+  for (var i = 0; i < P.n; i++) {
+    var px = fcPixel(g, P.lon[i], P.lat[i]); if (px < 0) continue;
+    var v = g.vals[px]; if (!(v > 0)) continue;
+    for (var k = 0; k < bands.length; k++) if (v >= bands[k][0] && v < bands[k][1]) add(S[k], i);
+  }
+  var out = [];
+  for (var j = 0; j < bands.length; j++) { var d = await done(S[j], true); d.label = bands[j][2]; d.top = d.top.slice(0, 3); out.push(d); }
+  return out;
+}
+function ensembleSet(g) {
+  var n = P.n, out = {}, inDom = 0;
+  ENS_KEYS.forEach(function (k) { if (g.grids[k[0]]) out[k[0]] = new Float32Array(n).fill(NaN); });
+  for (var i = 0; i < n; i++) {
+    var px = fcPixel(g, P.lon[i], P.lat[i]); if (px < 0) continue; inDom++;
+    for (var k in out) out[k][i] = g.grids[k][px];
+  }
+  ENS = { run: g.run, runTime: g.runTime, members: g.members, p: out, inDom: inDom };
+  return { run: g.run, inDom: inDom, keys: Object.keys(out) };
+}
 function fcPixel(g, lon, lat) {
   var my = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), y0 = Math.log(Math.tan(Math.PI / 4 + g.domain.lat_max * Math.PI / 360)), y1 = Math.log(Math.tan(Math.PI / 4 + g.domain.lat_min * Math.PI / 360));
   var x = Math.round((lon - g.domain.lon_min) / (g.domain.lon_max - g.domain.lon_min) * (g.w - 1)), y = Math.round((my - y0) / (y1 - y0) * (g.h - 1));
@@ -636,16 +686,21 @@ function fcPixel(g, lon, lat) {
 }
 function forecastSet(g) {
   var n = P.n, gust = new Float32Array(n).fill(NaN), rain = new Float32Array(n).fill(NaN), rp = new Float32Array(n), gh = new Int16Array(n), rh = new Int16Array(n), inDom = 0;
+  var gp = new Float32Array(n).fill(NaN), rq = new Float32Array(n).fill(NaN);
   for (var i = 0; i < n; i++) {
     var px = fcPixel(g, P.lon[i], P.lat[i]); if (px < 0) continue;
     inDom++; gust[i] = g.gust[px]; rain[i] = g.rain[px]; gh[i] = g.gustHr[px]; rh[i] = g.rainHr[px]; rp[i] = g.rp ? g.rp[px] || 0 : 0;
+    if (g.gpc) gp[i] = g.gpc[px]; if (g.rpc) rq[i] = g.rpc[px];
   }
-  FC[g.model] = { run: g.run, runTime: g.runTime, gust: gust, rain: rain, rp: rp, gh: gh, rh: rh, inDom: inDom, hasRp: !!g.rp };
+  FC[g.model] = { run: g.run, runTime: g.runTime, gust: gust, rain: rain, rp: rp, gh: gh, rh: rh, gp: gp, rq: rq, inDom: inDom, hasRp: !!g.rp, hasPc: !!(g.gpc || g.rpc), pcMonth: g.pcMonth || null, pcYears: g.pcYears || "" };
   return { model: g.model, run: g.run, inDom: inDom };
 }
 var FC_BANDS = [["gust", 40, 58, "Peak gust 40 to 57 mph"], ["gust", 58, 74, "Peak gust 58 to 73 mph"], ["gust", 74, 1e9, "Peak gust 74 mph or more"],
   ["rain", 2, 4, "Wettest 24 h: 2 to 4 in"], ["rain", 4, 8, "Wettest 24 h: 4 to 8 in"], ["rain", 8, 1e9, "Wettest 24 h: 8 in or more"],
+  ["gp", 95, 99, "Peak gust at the 95th to 99th percentile day for the month (ERA5)"], ["gp", 99, 1e9, "Peak gust above the 99th percentile day for the month (ERA5)"],
+  ["rq", 95, 99, "Wettest 24 h at the 95th to 99th percentile day for the month (ERA5)"], ["rq", 99, 1e9, "Wettest 24 h above the 99th percentile day for the month (ERA5)"],
   ["rp", 10, 25, "24 h rain of a 10 to 25-year return period"], ["rp", 25, 100, "24 h rain of a 25 to 100-year return period"], ["rp", 100, 1e9, "24 h rain of a 100-year return period or rarer"]];
+function pcTxt(v) { return v >= 99.5 ? ">99" : v < 50 ? "<50" : String(Math.round(v)); }
 function fcMatch(F, b, i) { var v = F[b[0]][i]; return v >= b[1] && v < b[2]; }
 async function forecastRows() {
   var rows = [], need = [];
@@ -653,6 +708,7 @@ async function forecastRows() {
     var F = FC[model];
     FC_BANDS.forEach(function (b, k) {
       if (b[0] === "rp" && !F.hasRp) return;
+      if ((b[0] === "gp" || b[0] === "rq") && !F.hasPc) return;
       var s = Sum(); for (var i = 0; i < P.n; i++) if (fcMatch(F, b, i)) add(s, i);
       var r = { key: "fc:" + model + ":" + k, model: model, band: k, label: b[3], n: s.n, tiv: s.bldg + s.cont + s.bi, bldg: s.bldg, cont: s.cont, bi: s.bi, cons: tops(s.cons, P.consD.list).slice(0, 3), occ: tops(s.occ, P.occD.list).slice(0, 3), topIdx: s.top.slice(0, 3).map(function (t) { return t[0]; }) };
       rows.push(r); need = need.concat(r.topIdx);
@@ -660,21 +716,38 @@ async function forecastRows() {
   });
   var text = await textMany(need);
   rows.forEach(function (r) { var F = FC[r.model]; r.top = r.topIdx.map(function (i) { var t = text.get(i) || {}; return { id: t.id || "Row " + (i + 1), name: t.name || "", tiv: tiv(i), lon: P.lon[i], lat: P.lat[i], gust: F.gust[i], rain: F.rain[i] }; }); delete r.topIdx; });
-  var meta = {}; Object.keys(FC).forEach(function (m) { meta[m] = { run: FC[m].run, runTime: FC[m].runTime, inDom: FC[m].inDom, hasRp: FC[m].hasRp }; });
+  if (ENS) {
+    need = [];
+    ENS_KEYS.forEach(function (k) {
+      var A = ENS.p[k[0]]; if (!A) return;
+      [[50, 101, "Likely (50% or more of members): "], [10, 50, "Possible (10 to 50% of members): "]].forEach(function (b, j) {
+        var s = Sum(); for (var i = 0; i < P.n; i++) if (A[i] >= b[0] && A[i] < b[1]) add(s, i);
+        var r = { key: "ens:" + k[0] + ":" + j, model: "gefs", label: b[2] + k[1], n: s.n, tiv: s.bldg + s.cont + s.bi, bldg: s.bldg, cont: s.cont, bi: s.bi, topIdx: s.top.map(function (t) { return t[0]; }) };
+        rows.push(r); need = need.concat(r.topIdx);
+      });
+    });
+    var et = await textMany(need.filter(function (v, k2, a) { return a.indexOf(v) === k2; }));
+    rows.forEach(function (r) { if (r.model !== "gefs" || !r.topIdx) return; var key = r.key.split(":")[1]; r.top = r.topIdx.map(function (i) { var t = et.get(i) || {}; return { id: t.id || "Row " + (i + 1), name: t.name || "", tiv: tiv(i), lon: P.lon[i], lat: P.lat[i], chance: ENS.p[key][i] }; }); delete r.topIdx; });
+  }
+  var meta = {}; Object.keys(FC).forEach(function (m) { meta[m] = { run: FC[m].run, runTime: FC[m].runTime, inDom: FC[m].inDom, hasRp: FC[m].hasRp, hasPc: FC[m].hasPc, pcMonth: FC[m].pcMonth, pcYears: FC[m].pcYears }; });
+  if (ENS) meta.gefs = { run: ENS.run, runTime: ENS.runTime, inDom: ENS.inDom, members: ENS.members, ensemble: true };
   return { rows: rows, meta: meta };
 }
 async function forecastCsv() {
   var models = Object.keys(FC), idx = [];
-  for (var i = 0; i < P.n; i++) if (models.some(function (m) { var F = FC[m]; return F.gust[i] >= 40 || F.rain[i] >= 2 || F.rp[i] >= 2; })) idx.push(i);
+  var EK = ENS ? Object.keys(ENS.p) : [];
+  for (var i = 0; i < P.n; i++) if (models.some(function (m) { var F = FC[m]; return F.gust[i] >= 40 || F.rain[i] >= 2 || F.rp[i] >= 2; }) || EK.some(function (k) { return ENS.p[k][i] >= 10; })) idx.push(i);
   idx = idx.slice(0, 1000000);
   var text = await textMany(idx), q = function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   var head = ["LocNumber", "LocName", "AccNumber", "City", "CountryCode", "Latitude", "Longitude", "ConstructionCode", "OccupancyCode", "TIV"];
-  models.forEach(function (m) { var M = m.toUpperCase(); head.push(M + "_PeakGust_mph", M + "_PeakGust_UTC", M + "_Max24hRain_in", M + "_Max24hRain_End_UTC", M + "_ReturnPeriod_yr"); });
+  models.forEach(function (m) { var M = m.toUpperCase(); head.push(M + "_PeakGust_mph", M + "_PeakGust_UTC", M + "_Max24hRain_in", M + "_Max24hRain_End_UTC", M + "_ReturnPeriod_yr", M + "_PeakGust_Percentile", M + "_Max24hRain_Percentile"); });
+  EK.forEach(function (k) { head.push("GEFS_Chance_" + { pgust40: "Gust40mph", pgust58: "Gust58mph", pgust74: "Gust74mph", prain2: "Rain2in24h", prain4: "Rain4in24h", prain8: "Rain8in24h" }[k] + "_pct"); });
   var lines = [head.join(",")];
   idx.forEach(function (i) {
     var t = text.get(i) || {}, row = [t.id || "Row " + (i + 1), t.name, t.acc, t.city, P.ctryD.list[P.ctry[i]] === "Unknown" ? "" : P.ctryD.list[P.ctry[i]], P.lat[i].toFixed(5), P.lon[i].toFixed(5), P.consD.list[P.cons[i]], P.occD.list[P.occ[i]], Math.round(tiv(i))];
     models.forEach(function (m) { var F = FC[m], rt = Date.parse(F.runTime); row.push(F.gust[i] === F.gust[i] ? Math.round(F.gust[i]) : "", F.gust[i] === F.gust[i] ? new Date(rt + F.gh[i] * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "",
-      F.rain[i] === F.rain[i] ? F.rain[i].toFixed(2) : "", F.rain[i] === F.rain[i] ? new Date(rt + F.rh[i] * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "", F.hasRp && F.rp[i] ? F.rp[i] : ""); });
+      F.rain[i] === F.rain[i] ? F.rain[i].toFixed(2) : "", F.rain[i] === F.rain[i] ? new Date(rt + F.rh[i] * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "", F.hasRp && F.rp[i] ? F.rp[i] : "", F.hasPc && F.gp[i] === F.gp[i] ? pcTxt(F.gp[i]) : "", F.hasPc && F.rq[i] === F.rq[i] ? pcTxt(F.rq[i]) : ""); });
+    EK.forEach(function (k) { var v = ENS.p[k][i]; row.push(v === v ? Math.round(v) : ""); });
     lines.push(row.map(q).join(","));
   });
   return { blob: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), rows: idx.length };
@@ -859,9 +932,11 @@ self.onmessage = async function (ev) {
       }
       await finishReply(reply, NAME, t0);
     } else if (m.type === "sample") {
-      var t1 = Date.now(); FILE = null; NAME = "Atmorisk global sample, " + m.n.toLocaleString() + " locations (synthetic)";
+      var t1 = Date.now(); FILE = null;
       await loadMetros();
-      P = makeSample(m.n); await finishReply(reply, NAME, t1);
+      P = makeSample(m.n, m.variant || null);
+      NAME = m.name || ("Atmorisk global sample, " + P.n.toLocaleString() + " locations (synthetic)");
+      await finishReply(reply, NAME, t1);
     } else if (m.type === "sampleCsv") reply({ type: "csv", text: sampleCsv(m.n || 25000) });
     else if (m.type === "viewModel") { VIEW_MODEL = m.model; reply({ type: "ok" }); }
     else if (m.type === "view") reply({ type: "view", data: P ? viewPoints(m.box, m.limit || 40000) : null });
@@ -871,7 +946,9 @@ self.onmessage = async function (ev) {
     else if (m.type === "quality") reply({ type: "quality", data: P ? await quality() : null });
     else if (m.type === "qualityCsv") { var qc = await qualityCsv(m.mask || 255); reply({ type: "csv", blob: qc.blob, rows: qc.rows }); }
     else if (m.type === "forecast") { var fr = (m.grids || []).map(forecastSet); reply({ type: "forecast", data: fr }); }
-    else if (m.type === "forecastRows") reply({ type: "fcrows", data: P && Object.keys(FC).length ? await forecastRows() : null });
+    else if (m.type === "raster") reply({ type: "raster", data: P ? await rasterBands(m.grid, m.bands || []) : null });
+    else if (m.type === "ensemble") reply({ type: "ensemble", data: P ? ensembleSet(m.grid) : null });
+    else if (m.type === "forecastRows") reply({ type: "fcrows", data: P && (Object.keys(FC).length || ENS) ? await forecastRows() : null });
     else if (m.type === "forecastCsv") { var fc = await forecastCsv(); reply({ type: "csv", blob: fc.blob, rows: fc.rows }); }
     else if (m.type === "floodTiles") reply({ type: "floodTiles", data: P ? floodTiles() : null });
     else if (m.type === "floodAssign") reply({ type: "floodAssign", data: P ? { n: floodAssign(m.tiles || []), sum: floodSummary() } : null });
@@ -879,14 +956,60 @@ self.onmessage = async function (ev) {
     else if (m.type === "floodCsv") { var fzc = await floodCsv(); reply({ type: "csv", blob: fzc.blob, rows: fzc.rows }); }
     else if (m.type === "hotspots") reply({ type: "hotspots", data: P ? await hotspots(m.km || 5, m.top || 10) : [] });
     else if (m.type === "shift") reply({ type: "shift", data: (m.geoms || []).map(function (g) { return shiftGeom(g, m.dx || 0, m.dy || 0); }) });
-    else if (m.type === "groups") reply({ type: "groups", data: (m.groups || []).map(function (g) { var s = insideSum(g.geoms, g.km || 0); return { key: g.key, label: g.label, n: s.n, tiv: s.bldg + s.cont + s.bi }; }) });
+    else if (m.type === "groups") reply({ type: "groups", data: (m.groups || []).map(function (g) { var s = insideSum(g.geoms, g.km || 0); return { key: g.key, label: g.label, n: s.n, tiv: s.bldg + s.cont + s.bi, cons: tops(s.cons, P.consD.list) }; }) });
+    else if (m.type === "keys") { var lk = locKeys(!!m.byId); reply({ type: "keys", keys: lk.keys, tiv: lk.tiv }); }
+    else if (m.type === "match") reply({ type: "match", data: P ? await matchWith(m.keys, m.tiv, !!m.byId, m.top || 10) : null });
+    else if (m.type === "recs") { var rr = []; for (var ri = 0; ri < (m.rows || []).length; ri++) rr.push(await rec(m.rows[ri])); reply({ type: "recs", data: rr }); }
     else if (m.type === "rec") reply({ type: "rec", data: P ? await rec(m.i) : null });
-    else if (m.type === "clear") { P = null; SRC = null; FILE = null; FC = {}; FZ = null; reply({ type: "cleared" }); }
+    else if (m.type === "clear") { P = null; SRC = null; FILE = null; FC = {}; ENS = null; FZ = null; reply({ type: "cleared" }); }
   } catch (e) { reply({ type: "error", message: e && e.message ? e.message : String(e) }); }
 };
+// ---------- comparing two portfolios ----------
+// Each location gets a key: its sample number for a synthetic pair (the same LocNumber in A and B), otherwise
+// its position rounded to about 10 m, so rows at one spot are added together and compared as one place.
+function locKeys(byId) {
+  var k = new Uint32Array(P.n), t = new Float64Array(P.n);
+  for (var i = 0; i < P.n; i++) {
+    t[i] = tiv(i);
+    if (byId) { var r = P.rowOf ? P.rowOf[i] : i; k[i] = SRC.src ? SRC.src[r] : r; }
+    else { var a = Math.round(P.lat[i] * 1e4), b = Math.round(P.lon[i] * 1e4), h = Math.imul(a ^ 0x5bd1e995, 0x27d4eb2d) ^ Math.imul(b + 0x165667b1, 0x85ebca77); h ^= h >>> 13; k[i] = h >>> 0; }
+  }
+  return { keys: k, tiv: t };
+}
+// Sorted by key with rows at one key added together: [keys, tiv, first row, rows].
+function grouped(keys, tv) {
+  var o = new Uint32Array(keys.length); for (var i = 0; i < o.length; i++) o[i] = i;
+  o.sort(function (a, b) { return keys[a] - keys[b]; });
+  var K = [], T = [], F = [], C = [];
+  for (var j = 0; j < o.length; j++) { var x = o[j], kk = keys[x]; if (K.length && K[K.length - 1] === kk) { T[T.length - 1] += tv[x]; C[C.length - 1]++; } else { K.push(kk); T.push(tv[x]); F.push(x); C.push(1); } }
+  return [K, T, F, C];
+}
+// Runs in B's worker with A's keys and values: what was kept, lost, new, and how the kept ones changed.
+async function matchWith(aKeys, aTiv, byId, nTop) {
+  var mine = locKeys(byId), A = grouped(aKeys, aTiv), B = grouped(mine.keys, mine.tiv), i = 0, j = 0;
+  var o = { kept: { n: 0, a: 0, b: 0, up: 0, down: 0, same: 0 }, lost: { n: 0, tiv: 0 }, added: { n: 0, tiv: 0 }, rowsA: aKeys.length, rowsB: P.n, placesA: A[0].length, placesB: B[0].length, byId: byId };
+  var ups = [], downs = [], lost = [], added = [], push = function (arr, v) { arr.push(v); if (arr.length > nTop * 4) { arr.sort(function (x, y) { return y[0] - x[0]; }); arr.length = nTop; } };
+  while (i < A[0].length || j < B[0].length) {
+    if (j >= B[0].length || (i < A[0].length && A[0][i] < B[0][j])) { o.lost.n += A[3][i]; o.lost.tiv += A[1][i]; push(lost, [A[1][i], A[2][i]]); i++; }
+    else if (i >= A[0].length || B[0][j] < A[0][i]) { o.added.n += B[3][j]; o.added.tiv += B[1][j]; push(added, [B[1][j], B[2][j]]); j++; }
+    else {
+      var a = A[1][i], b = B[1][j], d = b - a; o.kept.n += B[3][j]; o.kept.a += a; o.kept.b += b;
+      if (Math.abs(d) <= Math.max(1, 0.001 * a)) o.kept.same++; else if (d > 0) { o.kept.up++; push(ups, [d, B[2][j], a, b]); } else { o.kept.down++; push(downs, [-d, B[2][j], a, b]); }
+      i++; j++;
+    }
+  }
+  var fin = function (arr) { return arr.sort(function (x, y) { return y[0] - x[0]; }).slice(0, nTop); };
+  ups = fin(ups); downs = fin(downs); lost = fin(lost); added = fin(added);
+  var recOf = async function (row) { var r = await rec(row); return { id: r.id, name: r.name, city: r.city, ctry: r.ctry, lat: r.lat, lon: r.lon }; };
+  o.ups = []; for (var u = 0; u < ups.length; u++) o.ups.push(Object.assign(await recOf(ups[u][1]), { a: ups[u][2], b: ups[u][3] }));
+  o.downs = []; for (var w = 0; w < downs.length; w++) o.downs.push(Object.assign(await recOf(downs[w][1]), { a: downs[w][2], b: downs[w][3] }));
+  o.added.top = []; for (var q = 0; q < added.length; q++) o.added.top.push(Object.assign(await recOf(added[q][1]), { b: added[q][0] }));
+  o.lost.rows = lost.map(function (x) { return [x[1], x[0]]; }); // rows in A, looked up in A's worker
+  return o;
+}
 async function finishReply(reply, name, t0) {
   progress(95, "Summing up");
-  FC = {}; FZ = null;
+  FC = {}; ENS = null; FZ = null;
   var qual = null; try { qual = await quality(); } catch (e) { qual = { error: e.message }; }
   var sum = await summary(name), hex = { big: hexBins(120000), mid: hexBins(40000), small: hexBins(14000) };
   sum.seconds = (Date.now() - t0) / 1000; sum.quality = qual;
