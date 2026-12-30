@@ -694,12 +694,13 @@ var FZ_CATS = [null, ["VE", "V zones: coastal high hazard (1% annual chance, wav
 function fzCat(zone, sub) {
   zone = String(zone || "").toUpperCase().trim(); sub = String(sub || "").toUpperCase();
   if (/^V/.test(zone)) return 1;
-  if ((zone === "AE" || /^A\d/.test(zone)) && /FLOODWAY/.test(sub)) return 2;
-  if (zone === "AE" || /^A\d/.test(zone)) return 3;
+  var ae = zone === "AE" || (/^A\d{1,2}$/.test(zone) && zone !== "A99");   // old numbered zones A1 to A30 are AE today
+  if (ae && /FLOODWAY/.test(sub)) return 2;
+  if (ae) return 3;
   if (zone === "A") return 4;
   if (zone === "AO") return 5;
   if (zone === "AH") return 6;
-  if (zone === "A99" || /^AR/.test(zone)) return 7;
+  if (zone === "A99" || /^AR(\/|$)/.test(zone)) return 7;
   if (zone === "X" || zone === "B" || zone === "C" || zone === "X500") {
     if (zone === "B" || zone === "X500" || /0\.2 PCT|1 PCT/.test(sub)) return 8;
     if (/LEVEE/.test(sub)) return 9;

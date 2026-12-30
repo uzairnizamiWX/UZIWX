@@ -445,6 +445,7 @@
   var FZ_COL = [null, ["#0b3d91", "V, VE: coastal high hazard"], ["#d6304b", "Regulatory floodway (in AE)"], ["#2f7bff", "AE: 1%, base flood elevation set"], ["#5aa9ff", "A: 1%, no base flood elevation"],
     ["#7fc7ff", "AO: 1%, shallow sheet flow"], ["#9fd8ff", "AH: 1%, shallow ponding"], ["#64d2c8", "AR, A99: 1%, levee being restored or built"], ["#ffb020", "Shaded X (old B): 0.2% annual chance"],
     ["#ffd34d", "X behind a levee"], ["#6b6385", "Unshaded X (old C): minimal hazard"], ["#a99cc4", "D: undetermined"], ["#4fb3e8", "Open water"], ["#3a3550", "Not mapped by FEMA"]];
+  if (window.WXFlood) FZ_COL = FZ_COL.map(function (c, k) { return c && [WXFlood.CATS[k][3], c[1]]; });   // same colours as the map layer
   var FZRUN = { busy: false, stop: false };
   function floodPanelHTML() {
     var why = "<p class='muted small'>Looks up FEMA's effective flood zone (National Flood Hazard Layer) for each US location, largest TIV first. The site asks FEMA, through its own Worker, for the zone shapes in each 2 km square that holds locations: only the square's grid numbers are sent, never a location's coordinates, names or values.</p>";

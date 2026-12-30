@@ -173,7 +173,7 @@ function nfhl(request, url, ctx) {
   const box = nfhlSquare(x, y);
   if (!box || !(Number.isInteger(o) && o >= 0 && o <= 20000 && o % 1000 === 0)) return json({ error: "bad square" }, 400);
   const q = new URLSearchParams({ geometry: box.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
-    outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "true", outSR: "4326", geometryPrecision: "6", maxAllowableOffset: "0.000005",
+    outFields: "OBJECTID,FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "true", outSR: "4326", geometryPrecision: "6", maxAllowableOffset: "0.00001",
     resultOffset: String(o), resultRecordCount: "1000", orderByFields: "OBJECTID", f: "json" });
   return relay(request, ctx, new Request(url.origin + `/api/nfhl?x=${x}&y=${y}&o=${o}`), NFHL + "/28/query?" + q, 30 * 86400,
     (b) => /"features"/.test(b) && !/^\s*\{\s*"error"/.test(b));

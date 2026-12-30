@@ -238,6 +238,41 @@
     }, 400);
   }
   map.on("moveend", updateLink);
+  // FEMA flood zones: the 0.02-degree squares in view, fetched through the Worker and drawn from FEMA's own shapes.
+  var nfhlT = null, nfhlGen = 0;
+  function loadNFHL() {
+    var def = DEF.nfhl; if (!def._on || !window.WXFlood) return;
+    renderLegend();
+    var z = map.getZoom(), b = map.getBounds(), my = ++nfhlGen;
+    if (z < def.minzoom) { state.lstat.nfhl = { cls: "na", txt: "zoom in to see" }; renderStatus("nfhl"); return; }
+    var w = b.getWest(), e = b.getEast(), so = b.getSouth(), n = b.getNorth(), a = WXFlood.square(w, so), c = WXFlood.square(e, n), sq = [];
+    for (var x = a[0]; x <= c[0]; x++) for (var y = a[1]; y <= c[1]; y++) { var cx = -180 + (x + 0.5) * WXFlood.STEP, cy = -90 + (y + 0.5) * WXFlood.STEP; if (WXFlood.inUS(cx, cy)) sq.push([x, y]); }
+    if (!sq.length) { state.lstat.nfhl = { cls: "na", txt: "US only" }; renderStatus("nfhl"); return; }
+    if (sq.length > 120) { state.lstat.nfhl = { cls: "na", txt: "zoom in a little" }; renderStatus("nfhl"); return; }
+    var mid = [(w + e) / 2, (so + n) / 2];
+    sq.sort(function (p, q) { return Math.hypot(p[0] - (mid[0] + 180) / WXFlood.STEP, p[1] - (mid[1] + 90) / WXFlood.STEP) - Math.hypot(q[0] - (mid[0] + 180) / WXFlood.STEP, q[1] - (mid[1] + 90) / WXFlood.STEP); });
+    var got = {}, bad = 0, done = 0, i = 0, lastErr = "";
+    state.lstat.nfhl = { cls: "", txt: "loading " + sq.length + " squares…" }; renderStatus("nfhl");
+    var draw = function () {
+      if (my !== nfhlGen) return;
+      var seen = {}, feats = [];
+      Object.keys(got).forEach(function (k) { got[k].forEach(function (f) { var id = f.oid; if (id != null) { if (seen[id]) return; seen[id] = 1; } feats.push(f.map); }); });
+      setVectorData("nfhl", { type: "FeatureCollection", features: feats });
+    };
+    var next = function () {
+      if (my !== nfhlGen || i >= sq.length) return Promise.resolve();
+      var s2 = sq[i++];
+      return WXFlood.fetchSquare(s2[0], s2[1]).then(function (f) { got[s2[0] + "," + s2[1]] = f; }, function (er) { bad++; lastErr = er.message; }).then(function () { done++; if (done % 6 === 0) draw(); }).then(next);
+    };
+    Promise.all([next(), next(), next(), next(), next(), next()]).then(function () {
+      if (my !== nfhlGen) return;
+      draw();
+      var n2 = state.data.nfhl ? state.data.nfhl.features.length : 0;
+      state.lstat.nfhl = bad === sq.length ? { cls: "bad", txt: "FEMA not answering" } : bad ? { cls: "", txt: n2 + " zones, " + bad + " squares failed (pan to retry)" } : { cls: "live", txt: n2 ? n2 + " zones in view" : "no digital map here" };
+      renderStatus("nfhl"); setHealth("fema_nfhl", bad === sq.length ? "bad" : "ok", bad === sq.length ? lastErr : n2 + " zones");
+    });
+  }
+  map.on("moveend", function () { if (DEF.nfhl && DEF.nfhl._on) { clearTimeout(nfhlT); nfhlT = setTimeout(loadNFHL, 250); } });
   // Layers that only draw close in (FEMA flood zones) say so in their status, and update as you zoom.
   map.on("zoomend", function () { CAT.layers.forEach(function (d) { if (d.minzoom && d._on) { var was = state.lstat[d.id] && state.lstat[d.id].txt; var now = map.getZoom() < d.minzoom ? "zoom in to see" : "latest"; if (was !== now && (was === "latest" || was === "zoom in to see")) { state.lstat[d.id] = { cls: now === "latest" ? "live" : "na", txt: now }; renderStatus(d.id); } } }); });
   // Tile health is judged per layer on the share of failed tiles, not on a single miss.
@@ -510,6 +545,11 @@
       { id: "eu_f", type: "fill", paint: function (o) { return { "fill-color": ["match", ["get", "_lvl"], 4, "#e8212b", 3, "#ff9a1f", 2, "#ffe04a", "#3fb56a"], "fill-opacity": ["case", [">=", ["get", "_lvl"], 2], o, o * 0.35] }; } },
       { id: "eu_l", type: "line", paint: function () { return { "line-color": "rgba(241,237,255,0.55)", "line-width": 0.7 }; } }
     ],
+    nfhl: [
+      { id: "nfhl_f", type: "fill", paint: function (o) { return { "fill-color": ["match", ["get", "c"]].concat(WXFlood.CATS.reduce(function (a, c, k) { return k ? a.concat([k, c[3]]) : a; }, [])).concat(["#3a3550"]),
+        "fill-opacity": ["case", ["==", ["get", "c"], 10], o * 0.35, ["==", ["get", "c"], 13], 0, o] }; } },
+      { id: "nfhl_l", type: "line", minzoom: 14, paint: function () { return { "line-color": ["case", ["==", ["get", "c"], 2], "#ff5a74", "rgba(255,255,255,0.35)"], "line-width": ["case", ["==", ["get", "c"], 2], 1.4, 0.5] }; } }
+    ],
     warn_jp: [
       { id: "jp_f", type: "fill", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: function (o) {
         return { "fill-color": ["match", ["get", "_lvl"], 3, "#b026ff", 2, "#ff2a1a", "#f2e700"], "fill-opacity": o }; } },
@@ -578,7 +618,7 @@
         map.setLayoutProperty(v.id, "visibility", def._on && !liveOnly ? "visible" : "none");
         var p = opProp(v.type); if (p) map.setPaintProperty(v.id, p, def._op);
       });
-      if (/^hist_|^ca_fire$|^warn_eu$|^warn_jp$|^gdacs$|^lsr$/.test(def.id) && !liveOnly && def._on) { renderStatus(def.id); return; }   // these layers keep their own status
+      if (/^hist_|^ca_fire$|^warn_eu$|^warn_jp$|^gdacs$|^lsr$|^nfhl$/.test(def.id) && !liveOnly && def._on) { renderStatus(def.id); return; }   // these layers keep their own status
       state.lstat[def.id] = !def._on ? null : liveOnly ? { cls: "na", txt: "live only, hidden in the past" } : { cls: "live", txt: "live" };
     } else if (!def._on) {
       hideRaster(def); state.lstat[def.id] = null;
@@ -1536,6 +1576,7 @@
     if (def._on && def.id === "hist_gdacs") loadGDACSHist();
     if (def._on && def.id === "rv_radar") loadRainViewer();
     if (def._on && def.id === "lsr") loadLSR();
+    if (def._on && def.id === "nfhl") loadNFHL();
     if (def.wind && def._on) { def._windClaim = true; windKey = ""; CAT.layers.forEach(function (l) { if (l.wind && l !== def && l._on) state.lstat[l.id] = { cls: "na", txt: "paused while " + def.name + " is on" }; }); }
     applyLayer(def); applyOrder(); renderPanel(); renderLegend(); renderTime();
   }
@@ -1935,6 +1976,8 @@
     });
     if ((DEF.nexrad._on || DEF.hrrr_refd._on)) add(DEF.nexrad._on ? "nexrad" : "hrrr_refd", "<b>Reflectivity (dBZ)</b>" + [["#04e9e7", "5–20"], ["#01c501", "20–35"], ["#fdf802", "35–45"], ["#fd9500", "45–55"], ["#fd0000", "55–65"], ["#f800fd", "65+"]]
       .map(function (c) { return "<div><i style='background:" + c[0] + "'></i>" + c[1] + "</div>"; }).join(""));
+    if (DEF.nfhl && DEF.nfhl._on) add("nfhl", "<b>FEMA flood zones</b>" + [1, 2, 3, 4, 7, 8, 9, 10, 11].map(function (k) { var c = WXFlood.CATS[k]; return "<div><i style='background:" + c[3] + "'></i>" + esc(c[1] + (c[4] ? " (1%)" : k === 8 ? " (0.2%)" : "")) + "</div>"; }).join("") +
+      (map.getZoom() < DEF.nfhl.minzoom ? "<div class='muted'>Zoom in to see the zones</div>" : ""));
     if (DEF.hist_spc._on) add("hist_spc", "<b>Storm reports</b><div class='lgsteps'>" +
       [["EF0", "#8fd3ff"], ["1", "#4ade80"], ["2", "#facc15"], ["3", "#fb923c"], ["4", "#ef4444"], ["5", "#e879f9"]].map(function (c) { return "<span class='lgbin'><i style='background:" + c[1] + "'></i><em>" + c[0] + "</em></span>"; }).join("") +
       "</div><div><i style='background:#3ccf8e;border-radius:50%'></i>Hail (size)</div><div><i style='background:#5aa9ff;border-radius:50%'></i>Wind (speed)</div><div class='muted'>White ring: significant (EF2+, 2 in+ hail, 65 kt+)</div>");
@@ -2414,7 +2457,7 @@
   }
 
   // ---------- clicks: popups on hazards, otherwise point report ----------
-  var CLICKABLE = ["lsr_c", "gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "ca_fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost", "loss_ev_c", "loss_ev_l"];
+  var CLICKABLE = ["lsr_c", "gd_c", "gdh_c", "jp_f", "jp_t", "eu_f", "nhc_storms_c", "dat_l", "dat_f", "spc_pts", "spc_torn", "tc_pts", "hur_l", "fire_f", "ca_fire_pts", "ca_fire_f", "nws_alerts_fill", "eccc_alerts_fill", "spc_fill", "quakes_c", "tc_det", "tc_ghost", "loss_ev_c", "loss_ev_l", "nfhl_f"];
   map.on("click", function (e) {
     $("hint").hidden = true;
     if (window.ATMO && window.ATMO.clickGuard && window.ATMO.clickGuard(e)) return;   // the lab handled it
@@ -2492,6 +2535,9 @@
         (p.phase ? "<p class='muted'>" + esc((p.strength ? p.strength + " " : "") + (PHASE[p.phase] || p.phase)) + " season (Aug to Oct RONI " + esc(p.roni > 0 ? "+" : "") + esc(p.roni) + ")</p>" : "") +
         (p.lf ? "<p>US landfall: " + esc(p.lf) + "</p>" : "") + (window.WXLoss ? WXLoss.trackPopupHTML(p) : "");
       links.push(link("https://www.nhc.noaa.gov/data/tcr/index.php?season=" + p.year + "&basin=" + (p.basin === "atl" ? "atl" : "epac"), "NHC tropical cyclone reports, " + p.year));
+    } else if (f.layer.id === "nfhl_f" && window.WXFlood) {
+      h = "<h3>FEMA flood zone</h3><p>" + WXFlood.zoneHTML(p.c, p.z, p.sub) + "</p>" + (p.sub && p.c !== 2 ? "<p class='muted small'>FEMA subtype: " + esc(String(p.sub).toLowerCase()) + "</p>" : "") +
+        "<p class='muted small'>FEMA National Flood Hazard Layer, effective map. <a href='" + WXFlood.mscLink(ll.lng, ll.lat) + "' target='_blank' rel='noopener noreferrer'>Official map page (FEMA Map Service Center) ↗</a></p>";
     } else if (/^loss_ev_/.test(f.layer.id) && window.WXLoss) {
       h = WXLoss.mapPopupHTML(p);
     } else if (f.layer.id === "eu_f") {
@@ -2903,6 +2949,7 @@
     }
     if (!P.climo && P.err.climo) h += "<p class='err'>" + (P.err.climo === "limit" ? "Open-Meteo's free limit is reached, so climate percentiles are unavailable for now. Try again in a minute." : "Climatology feed failed (ERA5 archive). See Feed health.") + "</p>";
     else if (!P.climo && P.fc) h += "<p class='loading'>Loading 30 years of climate for this date…</p>";
+    if (window.WXFlood) h += WXFlood.pointHTML(P, function () { if (state.point === P) renderPoint(); });
     if (window.WXLoss && (P.nws || P.err.nws)) h += WXLoss.pointHTML(P, function () { if (state.point === P) renderPoint(); });
     h += '<p class="note" style="margin-top:16px">Sources: Open-Meteo.com (forecast and ERA5, CC BY 4.0)' + (P.nws ? ", NOAA/NWS" : "") + (P.acis && P.acis.st ? ", NOAA RCC ACIS" : "") + ".</p>";
     $("pointBody").innerHTML = h; drawChart();

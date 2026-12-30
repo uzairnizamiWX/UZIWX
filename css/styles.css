@@ -545,3 +545,6 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .strtbl td.nina{background:rgba(79,179,232,var(--a))}.strtbl td.neu{background:rgba(169,156,196,var(--a))}.strtbl td.nino{background:rgba(255,107,91,var(--a))}
 .strtbl td.top{font-weight:700;color:#fff;outline:1px solid rgba(255,255,255,.35);outline-offset:-1px}
 .enchg th,.enchg td{text-align:center}.enchg th:first-child,.enchg td:first-child{text-align:left;white-space:nowrap}
+
+/* FEMA flood zone chip (point report, popups) */
+.fzchip{display:inline-block;font-weight:700;font-size:12px;padding:1px 8px;border-radius:6px;background:var(--c);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35);margin-right:4px}

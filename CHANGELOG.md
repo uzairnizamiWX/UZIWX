@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2: flood zones drawn from FEMA's shapes, and in the point report
+
+- FEMA flood zones layer now draws FEMA's zone shapes itself (from the same 2 km squares the lab uses) instead of FEMA's map images, which came back with gaps when FEMA's image server was slow. Colours match the lab: blues for the 1% annual chance zones (darkest for V and VE), red for the regulatory floodway, orange for shaded X (0.2%, old B), grey for unshaded X (old C). Click any zone for its name, what it means, whether it is in the Special Flood Hazard Area, and a link to FEMA's official map page. Shows from zoom 13; the status line says how many zones are in view or which squares failed.
+- Point report: "FEMA flood zone" for any US point: the zone there, what it means, whether flood insurance is required for federally backed mortgages, and when outside the 1% zone, the nearest A or V zone with its distance and direction (within about 2 km), plus the FEMA Map Service Center link for the official FIRMette.
+- Fixed: Zone A99 was counted as AE, and FEMA's "area not included" as AR, in the lab's flood zone check too.
+- New js/flood.js shared by the layer and the point report; tests in scripts/test_flood.mjs (in CI).
+
 ## 0.11.1: fixes
 
 - FEMA flood zones now draw from zoom 12. FEMA only renders the detailed zones at 1:50,000 and closer, and its server works out the scale from the tile's box and dpi, so zooms 12 and 13 are asked for at a lower dpi with the same scale as zoom 14. The layer says "zoom in to see" when you are further out.
