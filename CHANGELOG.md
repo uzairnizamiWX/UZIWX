@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.4: drawing scenario shapes
+
+- Fixed: a drawn shape could come out with no area (and so no locations) when it was finished with a double-click, because the double-click added the last corner again. Clicks within a few pixels of the last corner are now ignored, Finish stays off until there are three corners, and a shape with no area asks for more corners instead of closing.
+- Drawing shows each corner as a dot and the shape filled as you go, with a corner count, and a scenario that finds nothing says so.
+
+## 0.11.3: fixes
+
+- Losses: the events table no longer breaks into stacked cells (its rows shared a class name with the layer panel rows).
+- Lab report: the "Share" column is now "% of portfolio TIV" (or "% of checked TIV" for flood zones), with a note at the top of the report on how to read the tables.
+
 ## 0.11.2: flood zones drawn from FEMA's shapes, and in the point report
 
 - FEMA flood zones layer now draws FEMA's zone shapes itself (from the same 2 km squares the lab uses) instead of FEMA's map images, which came back with gaps when FEMA's image server was slow. Colours match the lab: blues for the 1% annual chance zones (darkest for V and VE), red for the regulatory floodway, orange for shaded X (0.2%, old B), grey for unshaded X (old C). Click any zone for its name, what it means, whether it is in the Special Flood Hazard Area, and a link to FEMA's official map page. Shows from zoom 13; the status line says how many zones are in view or which squares failed.

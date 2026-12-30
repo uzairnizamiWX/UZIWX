@@ -516,8 +516,9 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .lref{border-left:3px solid var(--hot);padding:2px 0 2px 12px;margin:12px 0;font-size:13px}
 .lref p{margin:4px 0}
 .ltbl td{vertical-align:top}
-.ltbl tr.lrow{cursor:pointer}.ltbl tr.lrow:hover td{background:rgba(180,92,255,.06)}
-.ltbl tr.lrow.open td{background:rgba(180,92,255,.1)}
+.ltbl tr.lsrow{cursor:pointer}.ltbl tr.lsrow:hover td{background:rgba(180,92,255,.06)}
+.ltbl tr.lsrow.open td{background:rgba(180,92,255,.1)}
+.ltbl td{white-space:normal}.ltbl td:nth-child(n+3){white-space:nowrap}
 .ltbl tr.ldet td{background:rgba(180,92,255,.05);padding:6px 10px 12px}
 .lfigs{list-style:none;padding:0;margin:6px 0;font-size:12.5px}
 .lfigs li{padding:6px 0;border-top:1px solid var(--line)}

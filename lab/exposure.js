@@ -258,7 +258,7 @@
   });
   map.on("mouseleave", "x_pts_c", function () { tip.hidden = true; hoverI = -1; });
   A.clickGuard = function (e) {
-    if (DRAW) { DRAW.push([e.lngLat.lng, e.lngLat.lat]); drawShow(); return true; }
+    if (DRAW) { addCorner(e); return true; }
     if (!X.loaded || !map.getLayer("x_pts_c")) return false;
     var f = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: ["x_pts_c"] });
     if (f.length) {
@@ -417,7 +417,7 @@
     return Object.keys(by).map(function (m) {
       var meta = X.fc.meta[m], list = by[m];
       return "<h4 class='xrsec'>" + esc(m.toUpperCase()) + " <span class='muted'>run " + esc(String(meta.run).slice(0, 8)) + " " + esc(String(meta.run).slice(8)) + "z · " + int(meta.inDom) + " locations in the model area</span></h4>" +
-        "<table class='tbl xrt'><thead><tr><th>Forecast</th><th>Locations</th><th>TIV</th><th>Share</th>" + (compact ? "" : "<th>Building · Contents · BI</th>") + "</tr></thead><tbody>" +
+        "<table class='tbl xrt'><thead><tr><th>Forecast</th><th>Locations</th><th>TIV</th><th title='This TIV as a percentage of the whole portfolio&#39;s TIV'>% of portfolio TIV</th>" + (compact ? "" : "<th>Building · Contents · BI</th>") + "</tr></thead><tbody>" +
         list.map(function (r) {
           return "<tr class='xrrow'><td>" + esc(r.label) + "</td><td>" + int(r.n) + "</td><td><b>" + money(r.tiv) + "</b></td><td>" + pct(r.tiv, tot) + "</td>" + (compact ? "" : "<td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td>") + "</tr>" +
             "<tr class='xrdet' hidden><td colspan='" + (compact ? 4 : 5) + "'>" + (r.n ? "Largest: " + r.top.map(function (t) { return "<a href='#' data-fly='" + t.lon + "," + t.lat + "'>" + esc(t.name || t.id) + "</a> " + money(t.tiv) + " (" + Math.round(t.gust) + " mph, " + (t.rain === t.rain ? t.rain.toFixed(1) + " in" : "no rain data") + ")"; }).join(" · ") : "None.") + "</td></tr>";
@@ -464,7 +464,7 @@
     var z = X.fz, rows = z.rows.filter(function (r) { return r.n; }), sf = rows.filter(function (r) { return r.sfha; });
     var sum = function (a, k) { return a.reduce(function (s2, r) { return s2 + r[k]; }, 0); };
     return "<p class='muted small'>FEMA's effective flood zones for " + int(z.checked) + " of " + int(z.us) + " US locations (" + pct(z.tivChecked, z.tivUS) + " of US TIV), largest TIV first. Locations outside the US are not covered by FEMA.</p>" +
-      "<table class='tbl xrt'><thead><tr><th>Flood zone</th><th>Locations</th><th>TIV</th><th>Share of checked</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
+      "<table class='tbl xrt'><thead><tr><th>Flood zone</th><th>Locations</th><th>TIV</th><th title='This TIV as a percentage of the TIV of all locations checked against FEMA&#39;s maps'>% of checked TIV</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
       "<tr class='xrrow'><td><b>Special Flood Hazard Area (all A and V zones)</b></td><td><b>" + int(sum(sf, "n")) + "</b></td><td><b>" + money(sum(sf, "tiv")) + "</b></td><td>" + pct(sum(sf, "tiv"), z.tivChecked) + "</td><td class='muted'>" + money(sum(sf, "bldg")) + " · " + money(sum(sf, "cont")) + " · " + money(sum(sf, "bi")) + "</td></tr><tr class='xrdet' hidden><td colspan='5'></td></tr>" +
       rows.map(function (r) {
         return "<tr class='xrrow'><td><i class='ldot' style='background:" + FZ_COL[r.cat][0] + "'></i>" + esc(r.label) + "</td><td>" + int(r.n) + "</td><td>" + money(r.tiv) + "</td><td>" + pct(r.tiv, z.tivChecked) + "</td><td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td></tr>" +
@@ -540,7 +540,7 @@
   }
   function hotTable(compact) {
     var tot = X.summary.tiv;
-    return "<table class='tbl xrt'><thead><tr><th>#</th><th>Near</th><th>Locations</th><th>TIV</th><th>Share</th>" + (compact ? "" : "<th>Largest</th>") + "</tr></thead><tbody>" + X.hot.list.map(function (h, k) {
+    return "<table class='tbl xrt'><thead><tr><th>#</th><th>Near</th><th>Locations</th><th>TIV</th><th title='This TIV as a percentage of the whole portfolio&#39;s TIV'>% of portfolio TIV</th>" + (compact ? "" : "<th>Largest</th>") + "</tr></thead><tbody>" + X.hot.list.map(function (h, k) {
       var near = h.top[0] ? [h.top[0].city, h.top[0].ctry].filter(function (x) { return x && x !== "Unknown"; }).join(", ") : "";
       return "<tr><td>" + (k + 1) + "</td><td><a href='#' data-fly='" + h.lon + "," + h.lat + "'>" + esc(near || (h.lat.toFixed(3) + ", " + h.lon.toFixed(3))) + "</a></td><td>" + int(h.n) + "</td><td><b>" + money(h.tiv) + "</b></td><td>" + pct(h.tiv, tot) + "</td>" +
         (compact ? "" : "<td class='muted'>" + h.top.map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</td>") + "</tr>";
@@ -606,6 +606,7 @@
       "<div class='xsmove'><label>North and south <input type='range' id='xSdy' min='-500' max='500' step='5' value='" + c.dy + "'><output>" + (c.dy > 0 ? c.dy + " km N" : c.dy < 0 ? -c.dy + " km S" : "0") + "</output></label>" +
       "<label>East and west <input type='range' id='xSdx' min='-500' max='500' step='5' value='" + c.dx + "'><output>" + (c.dx > 0 ? c.dx + " km E" : c.dx < 0 ? -c.dx + " km W" : "0") + "</output></label>" +
       (c.km ? "<label>Distance <select class='insel' id='xSkm'>" + [1, 1.5, 5, 15, 25, 50, 100, 150, 200].map(function (k) { return "<option" + (c.km === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select> km</label>" : "") + "</div>" +
+      (b && m && !b.n && !m.n ? "<p class='muted small'>No locations inside this shape" + (c.km ? " or within " + c.km + " km" : "") + ". Move it with the sliders, or draw it over your locations.</p>" : "") +
       (m && m.top.length ? "<p class='muted small'>Largest hit: " + m.top.slice(0, 3).map(function (t) { return esc(t.name || t.id) + " " + money(t.tiv); }).join(" · ") + "</p>" : "") +
       "<div class='btnrow'><button type='button' class='chip' id='xS0'>Reset</button><button type='button' class='presetbtn' id='xSsave'>Add to the report</button><button type='button' class='chip' id='xSdl'>Locations (CSV)</button></div>";
     card.hidden = false;
@@ -633,20 +634,47 @@
   });
   // Drawing: click to add corners, double-click (or Finish) to close the shape; Esc cancels.
   var DRAW = null;
+  // Drawing: click to add corners (a click within a few pixels of the last corner is ignored, so a double-click
+  // adds nothing extra), double-click or Finish to close the shape, Undo removes the last corner, Esc cancels.
   function startDraw() {
-    A.closePop(); DRAW = []; map.doubleClickZoom.disable(); map.getCanvas().style.cursor = "crosshair";
-    card.innerHTML = "<header><b>Draw a shape</b><button type='button' class='ghost' id='xDx'>×</button></header><p class='muted small'>Click the map to add corners. Double-click or press Finish to close the shape.</p><div class='btnrow'><button type='button' class='presetbtn' id='xDok'>Finish</button><button type='button' class='chip' id='xDundo'>Undo</button></div>";
-    card.hidden = false;
+    A.closePop(); DRAW = []; DRAW.note = ""; map.doubleClickZoom.disable(); map.getCanvas().style.cursor = "crosshair";
+    drawCard(); card.hidden = false;
   }
-  function drawData() { var c = DRAW.slice(); return { type: "FeatureCollection", features: c.length >= 2 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: c.length >= 3 ? c.concat([c[0]]) : c }, properties: {} }] : [] }; }
-  function drawShow() { if (!map.getSource("x_draw")) { map.addSource("x_draw", { type: "geojson", data: drawData() }); map.addLayer({ id: "x_draw_l", type: "line", source: "x_draw", paint: { "line-color": "#ffd34d", "line-width": 2, "line-dasharray": [2, 1] } }); } else map.getSource("x_draw").setData(drawData()); }
+  function drawCard() {
+    var n = DRAW ? DRAW.length : 0;
+    card.innerHTML = "<header><b>Draw a shape</b><span class='muted'>" + n + " corner" + (n === 1 ? "" : "s") + "</span><button type='button' class='ghost' id='xDx' aria-label='Cancel drawing'>×</button></header>" +
+      "<p class='muted small'>Click the map at each corner of the area, at least three. Then double-click, or press Finish, to close it. Undo removes the last corner; Esc cancels.</p>" +
+      (DRAW && DRAW.note ? "<p class='xsdiff up'>" + esc(DRAW.note) + "</p>" : "") +
+      "<div class='btnrow'><button type='button' class='presetbtn' id='xDok'" + (n < 3 ? " disabled" : "") + ">Finish</button><button type='button' class='chip' id='xDundo'" + (n ? "" : " disabled") + ">Undo</button></div>";
+  }
+  function addCorner(e) {
+    var last = DRAW[DRAW.length - 1];
+    if (last) { var lp = map.project(last); if (Math.hypot(lp.x - e.point.x, lp.y - e.point.y) < 6) return; }
+    DRAW.push([e.lngLat.lng, e.lngLat.lat]); DRAW.note = ""; drawShow(); drawCard();
+  }
+  function drawData() {
+    var c = DRAW.slice(), f = c.map(function (p) { return { type: "Feature", geometry: { type: "Point", coordinates: p }, properties: {} }; });
+    if (c.length >= 3) f.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [c.concat([c[0]])] }, properties: {} });
+    else if (c.length === 2) f.push({ type: "Feature", geometry: { type: "LineString", coordinates: c }, properties: {} });
+    return { type: "FeatureCollection", features: f };
+  }
+  function drawShow() {
+    if (!map.getSource("x_draw")) {
+      map.addSource("x_draw", { type: "geojson", data: drawData() });
+      map.addLayer({ id: "x_draw_f", type: "fill", source: "x_draw", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#ffd34d", "fill-opacity": 0.12 } });
+      map.addLayer({ id: "x_draw_l", type: "line", source: "x_draw", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": "#ffd34d", "line-width": 2, "line-dasharray": [2, 1] } });
+      map.addLayer({ id: "x_draw_p", type: "circle", source: "x_draw", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#ffd34d", "circle-stroke-color": "#07060c", "circle-stroke-width": 1.5 } });
+    } else map.getSource("x_draw").setData(drawData());
+  }
+  function ringArea(r) { var a = 0; for (var i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); }
   function endDraw(keep) {
+    if (keep && DRAW && (DRAW.length < 3 || ringArea(DRAW) < 1e-10)) { DRAW.note = DRAW.length < 3 ? "Add at least three corners first (you have " + DRAW.length + ")." : "Those corners make a shape with no area; spread them out."; drawCard(); return; }
     var pts = DRAW; DRAW = null; map.getCanvas().style.cursor = ""; setTimeout(function () { map.doubleClickZoom.enable(); }, 300);
-    if (map.getLayer("x_draw_l")) map.removeLayer("x_draw_l"); if (map.getSource("x_draw")) map.removeSource("x_draw");
+    ["x_draw_p", "x_draw_l", "x_draw_f"].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); }); if (map.getSource("x_draw")) map.removeSource("x_draw");
     if (keep && pts && pts.length >= 3) { X.drawN = (X.drawN || 0) + 1; startScenario("Drawn shape " + X.drawN, [{ type: "Polygon", coordinates: [pts.concat([pts[0]])] }], 0); } else card.hidden = !SC;
     if (!keep && SC) renderCard();
   }
-  card.addEventListener("click", function (e) { if (e.target.id === "xDok") endDraw(true); else if (e.target.id === "xDx") endDraw(false); else if (e.target.id === "xDundo" && DRAW) { DRAW.pop(); drawShow(); } });
+  card.addEventListener("click", function (e) { if (e.target.id === "xDok") endDraw(true); else if (e.target.id === "xDx") endDraw(false); else if (e.target.id === "xDundo" && DRAW) { DRAW.pop(); drawShow(); drawCard(); } });
   map.on("dblclick", function (e) { if (DRAW) { e.preventDefault(); endDraw(true); } });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && DRAW) endDraw(false); });
 
@@ -716,7 +744,7 @@
     if (!names.length) return "<p class='muted'>None of your locations falls inside any " + (which === "cur" ? "current warning, outlook, alert or loaded report" : "loaded historical event") + ".</p>";
     return names.map(function (nm) {
       var list = bySec[nm].sort(function (a, b) { return b.tiv - a.tiv; }), many = list.length > 15;
-      return "<h4 class='xrsec'>" + esc(nm) + "</h4><table class='tbl xrt'><thead><tr><th>Hazard</th><th>Locations</th><th>TIV</th><th>Share</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
+      return "<h4 class='xrsec'>" + esc(nm) + "</h4><table class='tbl xrt'><thead><tr><th>Hazard</th><th>Locations</th><th>TIV</th><th title='This TIV as a percentage of the whole portfolio&#39;s TIV'>% of portfolio TIV</th><th>Building · Contents · BI</th></tr></thead><tbody>" +
         list.map(function (r, k) {
           var g = gk[r.key];
           return "<tr class='xrrow" + (many && k >= 15 ? " xrmore" : "") + "' data-k='" + esc(r.key) + "'><td><i style='background:" + esc(g.col || "#8a7fa6") + "'></i>" + esc(g.event ? g.event + ": " : "") + esc(g.hazard) + "</td><td>" + int(r.n) + "</td><td><b>" + money(r.tiv) + "</b></td><td>" + pct(r.tiv, tot) + "</td><td class='muted'>" + money(r.bldg) + " · " + money(r.cont) + " · " + money(r.bi) + "</td></tr>" +
@@ -742,13 +770,14 @@
       "<div class='xgrid'>" + [["Construction", s.cons], ["Occupancy", s.occ], s.ctry.length > 1 ? ["Country", s.ctry] : null, s.yearBands && s.yearBands.length ? ["Year built", s.yearBands] : null, s.storyBands && s.storyBands.length ? ["Stories", s.storyBands] : null]
         .filter(Boolean).map(function (x) { return "<div><h4>" + x[0] + "</h4>" + bandList(x[1], s.tiv) + "</div>"; }).join("") + "</div>" +
       "<h2>Data quality</h2><div id='xrQ'>" + qualityHTML(s.quality).replace(/<div class='btnrow'>[\s\S]*<\/div>$/, "") + "</div>" +
+      "<p class='muted small'>How to read the tables: TIV is building plus contents plus business interruption. <b>% of portfolio TIV</b> is that TIV divided by the whole portfolio's TIV. A location can sit inside more than one hazard, so the percentages in a table can add up to more than 100%.</p>" +
       "<h2>Under current hazards <span class='muted'>(live feeds, as of " + esc(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ")</span></h2><div id='xrCur'><p class='muted'>Working out…</p></div>" +
       "<h2>Historical hazards</h2><p class='muted small'>Events from the history layers that are loaded, with the years and filters set in the History menu. Change them there and the report updates.</p><div id='xrHist'><p class='muted'>Working out…</p></div>" +
       "<h2>FEMA flood zones</h2><div id='xrZ'>" + floodReportHTML() + "</div>" +
       "<h2>Past billion-dollar hurricanes along your portfolio</h2><p class='muted small'>Every U.S. billion-dollar hurricane and tropical storm since 1980 (NOAA), with your TIV within the hurricane-track distance set above of its HURDAT2 track, next to what the storm cost.</p><div id='xrLoss'><p class='muted'>Working out…</p></div>" +
       "<h2>Forecast, next 7 days</h2><div id='xrF'>" + (X.fc ? fcRowsHTML(X.fc.rows, false) : "<p class='muted'>Not checked yet. <button type='button' class='chip' id='xrFgo'>Check the GFS and ECMWF forecasts</button></p>") + "</div>" +
       "<h2>Accumulation hotspots</h2><div id='xrH'>" + (X.hot ? "<p class='muted small'>The 10 largest non-overlapping circles of " + X.hot.km + " km radius.</p>" + hotTable(false) : "<p class='muted'>Not run yet. <button type='button' class='chip' id='xrHgo'>Find the top 10 within 5 km</button></p>") + "</div>" +
-      (X.scenarios.length ? "<h2>Scenarios</h2><table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th><th>Share</th><th>As it happened</th></tr></thead><tbody>" + X.scenarios.map(function (c) { return "<tr><td>" + esc(c.name) + "</td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td><td>" + pct(c.moved.tiv, s.tiv) + "</td><td class='muted'>" + (c.base ? money(c.base.tiv) + " in " + int(c.base.n) + " locations" : "") + "</td></tr>"; }).join("") + "</tbody></table>" : "") +
+      (X.scenarios.length ? "<h2>Scenarios</h2><table class='tbl xrt'><thead><tr><th>Scenario</th><th>Locations</th><th>TIV</th><th title='This TIV as a percentage of the whole portfolio&#39;s TIV'>% of portfolio TIV</th><th>As it happened</th></tr></thead><tbody>" + X.scenarios.map(function (c) { return "<tr><td>" + esc(c.name) + "</td><td>" + int(c.moved.n) + "</td><td><b>" + money(c.moved.tiv) + "</b></td><td>" + pct(c.moved.tiv, s.tiv) + "</td><td class='muted'>" + (c.base ? money(c.base.tiv) + " in " + int(c.base.n) + " locations" : "") + "</td></tr>"; }).join("") + "</tbody></table>" : "") +
       "<p class='muted small xrfoot'>Atmorisk by UziWX lab. Exposure is counted where a location falls inside a hazard shape, or within the stated distance of a point or track. Live feeds are NWS, ECCC, SPC, MeteoAlarm, JMA, GDACS, USGS and model forecast tracks; history is SPC, HURDAT2, NIFC, CWFIS/NBAC, NWS DAT and GDACS. Forecasts are our own processing of NOAA GFS and ECMWF open data; return periods are NOAA Atlas 14. Not an official forecast or a loss estimate." +
       (s.kind === "sample" ? " The portfolio is synthetic: every location and value is invented." : "") + "</p></div>";
   };
@@ -801,7 +830,7 @@
         var rows = gs.map(function (g) { return { g: g, r: by[g.key] }; }).filter(function (x) { return x.r && x.r.n > 0; }).sort(function (a, b) { return b.r.tiv - a.r.tiv; });
         LOSS.rows = rows;
         if (!$("xrLoss")) return;
-        $("xrLoss").innerHTML = rows.length ? "<table class='tbl xrt'><thead><tr><th>Storm</th><th>Economic (NOAA, 2024 $)</th><th>Insured (official)</th><th>Your locations</th><th>Your TIV</th><th>Share</th></tr></thead><tbody>" +
+        $("xrLoss").innerHTML = rows.length ? "<table class='tbl xrt'><thead><tr><th>Storm</th><th>Economic (NOAA, 2024 $)</th><th>Insured (official)</th><th>Your locations</th><th>Your TIV</th><th title='This TIV as a percentage of the whole portfolio&#39;s TIV'>% of portfolio TIV</th></tr></thead><tbody>" +
           rows.slice(0, 25).map(function (x) {
             var e = x.g.e;
             return "<tr class='xrrow'><td>" + esc(e.name) + "</td><td>" + figPick(e, ["economic"]) + "</td><td>" + figPick(e, ["insured", "insured_paid"]) + "</td><td>" + int(x.r.n) + "</td><td><b>" + money(x.r.tiv) + "</b></td><td>" + pct(x.r.tiv, X.summary.tiv) + "</td></tr>" +

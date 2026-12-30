@@ -71,7 +71,7 @@
     var s = srcOf(f.src);
     return "<li><b>" + esc(KIND[f.kind] || f.kind) + ": " + (f.approx ? "about " : "") + money(f.value, f.currency) + "</b>" + (f.dollar_year ? " <span class='muted'>(" + f.dollar_year + " dollars" + (f.nominal ? ", " + money(f.nominal, f.currency) + " at the time" : "") + ")</span>" : "") +
       (f.claims ? " <span class='muted'>· " + int(f.claims) + " claims</span>" : "") + "<br><span class='muted small'>" + esc(f.scope || "") + "</span><br>" + tierTag(s.tier) + " " +
-      (s.url ? "<a href='" + esc(s.url) + "' target='_blank' rel='noopener noreferrer'>" + esc(s.name) + " ↗</a>" : esc(s.name)) + (f.asof ? " <span class='muted small'>· as of " + esc(f.asof) + "</span>" : "") + "</li>";
+      (s.url ? "<a href='" + esc(s.url) + "' target='_blank' rel='noopener noreferrer'>" + esc(s.name) + " ↗</a>" : esc(s.name)) + (f.asof ? " <span class='muted small'>· " + (f.asof === "monthly" ? "updated monthly" : "as of " + esc(f.asof)) + "</span>" : "") + "</li>";
   };
 
   // ---------- filters ----------
@@ -147,14 +147,14 @@
       "<button type='button' class='chip' id='lCsv'>Download (CSV)</button><button type='button' class='chip' id='lMap'>Show on the map</button></div>";
     h += "<table class='tbl ltbl'><thead><tr><th>Event</th><th>Peril</th><th>Economic</th><th>Insured</th>" + (st.region === "US" ? "<th>Deaths</th>" : "") + "</tr></thead><tbody>" + shown.map(function (e) {
       var ec = econ(e), ins = insured(e), open = st.open === e.i;
-      return "<tr class='lrow" + (open ? " open" : "") + "' data-li='" + e.i + "'><td><b>" + esc(e.name) + "</b><br><span class='muted small'>" + esc(dates(e)) + (e.place ? " · " + esc(e.place) : "") + "</span></td><td><i class='ldot' style='background:" + (COL[e.peril] || COL.Other) + "'></i>" + esc(e.peril) + "</td>" +
+      return "<tr class='lsrow" + (open ? " open" : "") + "' data-li='" + e.i + "'><td><b>" + esc(e.name) + "</b><br><span class='muted small'>" + esc(dates(e)) + (e.place ? " · " + esc(e.place) : "") + "</span></td><td><i class='ldot' style='background:" + (COL[e.peril] || COL.Other) + "'></i>" + esc(e.peril) + "</td>" +
         "<td>" + (ec ? money(ec.value, ec.currency) : "<span class='muted'>–</span>") + "</td><td>" + (ins.length ? ins.map(function (f) { return money(f.value, f.currency) + (f.kind === "nfip" ? "<span class='muted small'> NFIP</span>" : f.scope && /only/i.test(f.scope) ? "<span class='muted small'> " + esc(f.scope.split(",")[0]) + "</span>" : ""); }).join("<br>") : "<span class='muted'>–</span>") + "</td>" +
         (st.region === "US" ? "<td>" + (e.deaths != null ? int(e.deaths) : "") + "</td>" : "") + "</tr>" +
         (open ? "<tr class='ldet'><td colspan='" + (st.region === "US" ? 5 : 4) + "'>" + detailHTML(e) + "</td></tr>" : "");
     }).join("") + "</tbody></table>" + (sorted.length > shown.length ? "<button type='button' class='chip' id='lMore'>Show all " + int(sorted.length) + "</button>" : "");
     h += methodsHTML(st.region);
     b.innerHTML = h;
-    if (st.scrollTo) { st.scrollTo = false; var o = b.querySelector("tr.lrow.open"); if (o) setTimeout(function () { o.scrollIntoView({ block: "center" }); }, 60); }
+    if (st.scrollTo) { st.scrollTo = false; var o = b.querySelector("tr.lsrow.open"); if (o) setTimeout(function () { o.scrollIntoView({ block: "center" }); }, 60); }
   }
   function dates(e) {
     var f = function (s) { var d = new Date(s + "T12:00:00Z"); return isNaN(d) ? s : d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }); };
@@ -210,7 +210,7 @@
     if ((b = t.closest("[data-lfly]"))) { showList([D.events[+b.getAttribute("data-lfly")]], true); return; }
     if ((b = t.closest("[data-llab]"))) { var e2 = D.events[+b.getAttribute("data-llab")]; WXLossLab.one(e2, $("lLab" + e2.i)); return; }
     if (t.closest("a")) return;
-    if ((b = t.closest("tr.lrow"))) { var i = +b.getAttribute("data-li"); st.open = st.open === i ? null : i; render(); }
+    if ((b = t.closest("tr.lsrow"))) { var i = +b.getAttribute("data-li"); st.open = st.open === i ? null : i; render(); }
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target; if (!$("lossBody") || !$("lossBody").contains(t)) return;
