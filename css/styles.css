@@ -484,3 +484,13 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 }
 @media (max-width:400px){.brand .tagline{display:none}}
 @media (max-width:360px){.mlayers span:not(.cnt){display:none}}
+.wide.labgo{display:block;text-align:center;text-decoration:none;color:var(--onhot);background:var(--hot2);border-color:transparent;margin-bottom:6px}
+.wide.labgo:hover{background:var(--hot)}
+.lghead{display:flex;align-items:center;justify-content:space-between;margin:-2px -4px 2px 0}
+.lghead b{margin:0!important;font:600 12px Outfit,Inter,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.lghead .ghost{width:28px;height:28px}
+.legend.lgmin .lgbody{display:none}
+.legend.lgmin{padding-bottom:6px;max-height:none}
+.legend.lgmin #lgMin svg{transform:rotate(-90deg)}
+@media (max-width:900px){.onmap.collapsed .legend{display:block}.onmap.collapsed .legend:not(.lgmin) .lgbody{max-height:30vh;overflow:auto}}
+.maplibregl-popup-content{max-height:min(62vh,560px);overflow-y:auto}
