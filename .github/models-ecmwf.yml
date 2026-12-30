@@ -1,0 +1,39 @@
+# Processes the latest complete ECMWF IFS open-data run (00z and 12z only, 7 days) twice a day.
+# With R2 secrets set, it publishes to Cloudflare R2 (served at /data/models).
+# Without them, it saves the output as a downloadable artifact so you can inspect real data first.
+name: models-ecmwf
+on:
+  schedule:
+    - cron: "25 8 * * *"    # 00z run: ECMWF open data is complete about 7 to 8 h after the cycle
+    - cron: "25 20 * * *"   # 12z run
+  workflow_dispatch:
+    inputs:
+      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice" }
+      max_hour: { description: "Forecast length in hours (3-hourly to 144, then 6-hourly). 168 = 7 days", default: "168" }
+permissions:
+  contents: read
+concurrency: { group: models-ecmwf, cancel-in-progress: false }
+jobs:
+  ecmwf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q eccodes numpy pillow boto3
+      - name: Process ECMWF
+        run: |
+          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice' }}"
+          MAXH="${{ github.event.inputs.max_hour || '168' }}"
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          echo "Output: $OUT"
+          python scripts/models/ecmwf.py --fields "$FIELDS" --max-hour "$MAXH" --out "$OUT"
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: ecmwf-output, path: out, retention-days: 3 }

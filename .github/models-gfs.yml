@@ -1,0 +1,39 @@
+# Processes the latest complete GFS run (00z and 12z only, 7 days) twice a day.
+# With R2 secrets set, it publishes to Cloudflare R2 (served at /data/models).
+# Without them, it saves the output as a downloadable artifact so you can inspect real data first.
+name: models-gfs
+on:
+  schedule:
+    - cron: "40 5 * * *"    # 00z run, complete about 4 to 5 h after the cycle
+    - cron: "40 17 * * *"   # 12z run
+  workflow_dispatch:
+    inputs:
+      fields: { description: "Fields (comma list)", default: "mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice" }
+      max_hour: { description: "Forecast length in hours (frames every 3 h from 0). 168 = 7 days", default: "168" }
+permissions:
+  contents: read
+concurrency: { group: models-gfs, cancel-in-progress: false }
+jobs:
+  gfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install -q eccodes numpy pillow boto3
+      - name: Process GFS
+        run: |
+          FIELDS="${{ github.event.inputs.fields || 'mslp,z500,gust,apcp,pwat,mucape,t2m,t850,u10,v10,snow,ice' }}"
+          MAXH="${{ github.event.inputs.max_hour || '168' }}"
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then OUT=r2; else OUT=local:out; fi
+          echo "Output: $OUT"
+          python scripts/models/gfs.py --fields "$FIELDS" --max-hour "$MAXH" --out "$OUT"
+      - name: Save output for inspection (only when R2 is not set up)
+        if: env.R2_ACCESS_KEY_ID == ''
+        uses: actions/upload-artifact@v4
+        with: { name: gfs-output, path: out, retention-days: 3 }
