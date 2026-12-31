@@ -24,6 +24,12 @@
   function isoMin(t) { return new Date(t).toISOString().slice(0, 16) + ":00Z"; }
   // Geostationary imagery is published 20 to 40 minutes after the scan: use the newest image that exists.
   function geoTime(t, c, latencyMin, step) { return Math.min(floorTo(t, step), floorTo(c.now - latencyMin * 60000, step)); }
+  // NOAA radar backup: an ArcGIS ImageServer drawn per tile. With no time it returns the newest mosaic.
+  var NOAA_RADAR_H = 4;
+  function noaaRadar(t) {
+    return NWS_MS + "/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer/exportImage" +
+      "?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image" + (t ? "&time=" + t : "");
+  }
   function iemC(name) { return (relayOn() ? "api/iem/c/tile.py/1.0.0/" : IEM_C) + name + "/{z}/{x}/{y}.png"; }
   function wms(base, layer, extra, style) {
     return base + "?service=WMS&version=1.3.0&request=GetMap&layers=" + encodeURIComponent(layer) +
@@ -55,6 +61,8 @@
         // Live is the newest composite IEM reports (util.n0q, from its n0q_0.json), or 10 minutes back until known.
         var U = window.WX_LAYERS && window.WX_LAYERS.util, latest = ((U && U.n0q) || floorTo(c.now - 10 * 60000, 5)) - ((U && U.n0qBack) || 0) * 60000;
         var tt = c.now - t < 10 * 60000 ? latest : Math.min(floorTo(t, 5), latest);
+        // Backup: when IEM's tiles fail, NOAA's own radar service covers the last four hours (app.js sets util.radarAlt).
+        if (U && U.radarAlt && c.now - t <= NOAA_RADAR_H * 3600000) return noaaRadar(c.now - t < 10 * 60000 ? null : floorTo(t, 5));
         // IEM's high-resolution N0Q composite starts in November 2010; the older N0R one goes back to 1995.
         return iemC("ridge::USCOMP-" + (tt < Date.UTC(2010, 10, 13) ? "N0R-" : "N0Q-") + stamp(tt));
       },
@@ -402,6 +410,6 @@
     // Used only if a base style fails to load: imagery with no labels, from a different provider.
     fallbackBase: { raster: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
       maxzoom: 8, attribution: "Imagery: NASA GIBS Blue Marble" },
-    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null, n0q: null, n0qBack: 0, iemRelay: false }
+    util: { stamp: stamp, floorTo: floorTo, wmsBase: GEOMET, iemC: iemC, hrrr: null, rv: null, n0q: null, n0qBack: 0, iemRelay: false, radarAlt: false }
   };
 })();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2: NOAA radar backup
+
+- Radar: when IEM's radar tiles keep failing, directly and through the site's relay, the last four hours of radar switch to NOAA's own base reflectivity service (mapservices.weather.noaa.gov). The layer then reads "NOAA backup" and Feed health lists it separately. Every 2.5 minutes the site tests one IEM tile and switches back as soon as IEM answers, since only IEM has the archive back to 1995.
+- Radar layer sources are rebuilt on each switch, which also stops a rare drawing error after many failed tiles.
+
 ## 0.13.1: feeds that a browser or network blocks
 
 - NWS alerts: if the browser cannot reach api.weather.gov (an extension, firewall or VPN, or a brief NWS outage), the alerts now come through the site's own Worker (/api/nws-alerts, cached 60 seconds).

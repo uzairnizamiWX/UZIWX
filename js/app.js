@@ -286,6 +286,7 @@
     var msg = (e.error && (e.error.message || e.error.status)) || "unknown";
     if (window.console) console.warn("[UziWx] " + (def.vector ? "data" : "tile") + " error on layer " + id + ":", msg, e.error && e.error.url ? e.error.url : "");
     if (def.vector) { state.lstat[id] = { cls: "bad", txt: "data error" }; setHealth(def.src, "bad", "data error (" + id + ")"); renderStatus(id); return; }
+    if (id === "nexrad" && U.radarAlt && e.error && e.error.url && e.error.url.indexOf("radar_base_reflectivity") < 0) return;   // late IEM errors after the switch to NOAA
     var ts = tileStats[id] || (tileStats[id] = { ok: 0, bad: 0 }); ts.bad++;
     judgeTiles(id);
   });
@@ -295,8 +296,9 @@
     var ts = tileStats[id] || (tileStats[id] = { ok: 0, bad: 0 }); ts.ok++;
     judgeTiles(id);
   });
+  function radarSrc(id) { return id === "nexrad" && U.radarAlt ? "noaa_radar" : DEF[id].src; }
   function judgeTiles(id) {
-    var def = DEF[id], ts = tileStats[id], n = ts.ok + ts.bad;
+    var def = DEF[id], ts = tileStats[id], n = ts.ok + ts.bad, src = radarSrc(id);
     if (n < 4) return;
     var badShare = ts.bad / n;
     if (badShare >= 0.5 && def.src === "iem_tiles" && !U.iemRelay) {
@@ -310,12 +312,19 @@
       // the newest composite can be listed a few minutes before its tiles exist: step back one scan and retry
       U.n0qBack = (U.n0qBack || 0) + 5; tileStats[id] = { ok: 0, bad: 0 }; applyLayer(def); return;
     }
+    if (badShare >= 0.5 && id === "nexrad" && !U.radarAlt && Date.now() - curT() <= 4 * 3600000) {
+      // IEM still failing, direct and relayed: switch recent radar to NOAA's own service until IEM answers again
+      U.radarAlt = true; U.n0qBack = 0; tileStats[id] = { ok: 0, bad: 0 };
+      setHealth(def.src, "bad", "tiles failing (nexrad), using NOAA backup");
+      resetRaster(def); applyLayer(def); applyOrder(); return;
+    }
     if (badShare >= 0.5) {
       state.lstat[id] = { cls: "bad", txt: "tiles failing" };
-      setHealth(def.src, "bad", "tiles failing (" + id + ")");
-    } else if (!state.health[def.src] || state.health[def.src].status !== "bad" || state.health[def.src].info.indexOf("(" + id + ")") > -1) {
+      setHealth(src, "bad", "tiles failing (" + id + ")");
+    } else if (!state.health[src] || state.health[src].status !== "bad" || state.health[src].info.indexOf("(" + id + ")") > -1) {
       if (state.lstat[id] && state.lstat[id].txt === "tiles failing") state.lstat[id] = { cls: "", txt: "" };   // recovered (for example through the relay)
-      setHealth(def.src, "ok", ts.bad ? "tiles ok, " + ts.bad + " missing" : "tiles ok");
+      setHealth(src, "ok", ts.bad ? "tiles ok, " + ts.bad + " missing" : "tiles ok");
+      if (src === "noaa_radar") state.lstat[id] = { cls: "", txt: "NOAA backup" };
     }
     renderStatus(id);
   }
@@ -453,6 +462,14 @@
       map.setPaintProperty(lid, "raster-opacity", mine ? def._op : 0);
       map.setLayoutProperty(lid, "visibility", mine ? "visible" : "none");
     });
+  }
+  // Drop both buffers so the next setRaster builds fresh sources (reusing one full of failed tiles can break drawing).
+  function resetRaster(def) {
+    ["a", "b"].forEach(function (k) {
+      try { if (map.getLayer(def.id + "_" + k)) map.removeLayer(def.id + "_" + k); if (map.getSource(def.id + "_s" + k)) map.removeSource(def.id + "_s" + k); } catch (e) { /* already gone */ }
+    });
+    var rs = state.rs[def.id]; if (rs) rs.token++;
+    delete state.rs[def.id];
   }
   function hideRaster(def) {
     rids(def.id).forEach(function (lid) { if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", "none"); });
@@ -1640,7 +1657,23 @@
         U.n0q = v; U.n0qBack = 0;
         if (DEF.nexrad && DEF.nexrad._on && map.isStyleLoaded()) { try { applyLayer(DEF.nexrad); applyOrder(); renderTime(); } catch (e) { /* the style is reloading; the next frame change picks it up */ } }
       })
-      .catch(function () { /* keep the 10-minutes-back guess */ });
+      .catch(function () { /* keep the 10-minutes-back guess */ })
+      .then(retryIEMRadar);
+  }
+  // While on the NOAA backup, test one IEM radar tile on each probe; when it loads, go back to IEM (it has the archive).
+  function retryIEMRadar() {
+    if (!U.radarAlt) return;
+    var st = U.stamp(U.n0q || U.floorTo(Date.now() - 10 * 60000, 5));
+    var base = U.iemRelay ? "api/iem/c/tile.py/1.0.0/" : "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/";
+    return fetch(base + "ridge::USCOMP-N0Q-" + st + "/4/3/6.png", { cache: "no-cache" })
+      .then(function (r) {
+        if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) return;
+        U.radarAlt = false; U.n0qBack = 0; tileStats.nexrad = { ok: 0, bad: 0 };
+        if (state.lstat.nexrad && state.lstat.nexrad.txt === "NOAA backup") state.lstat.nexrad = { cls: "", txt: "" };
+        setHealth("noaa_radar", "idle", "standing by");
+        if (DEF.nexrad && DEF.nexrad._on && map.isStyleLoaded()) { try { resetRaster(DEF.nexrad); applyLayer(DEF.nexrad); applyOrder(); renderTime(); } catch (e) { /* next frame change picks it up */ } }
+      })
+      .catch(function () { /* IEM still down: stay on NOAA */ });
   }
   probeN0Q(); setInterval(function () { if (!document.hidden) probeN0Q(); }, 150000);
 

@@ -510,6 +510,21 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "noaa_radar",
+      "name": "NOAA radar backup (base reflectivity)",
+      "owner": "NOAA National Weather Service",
+      "region": "US",
+      "kind": "tiles",
+      "url": "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer/exportImage",
+      "test_url": "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer?f=json",
+      "refresh_sec": 600,
+      "license": "US Government work, public domain",
+      "attribution": "NOAA/NWS radar base reflectivity",
+      "docs": "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar",
+      "note": "Used only when IEM radar tiles fail. Covers about the last four hours.",
+      "phase": 1
+    },
+    {
       "id": "spc_day1",
       "name": "SPC Day 1 categorical outlook",
       "owner": "NOAA Storm Prediction Center",
