@@ -66,6 +66,10 @@ let relayAccept = "";
 globalThis.fetch = async (u, o) => { relayUrl = String(u); relayAccept = o.headers.accept; return new Response('{"type":"FeatureCollection","features":[]}', { status: 200 }); };
 const n1 = await go("/api/nws-alerts", { ASSETS });
 if (n1.status !== 200 || relayUrl !== "https://api.weather.gov/alerts/active?status=actual" || relayAccept !== "application/geo+json") { console.error("NWS alerts relay wrong", n1.status, relayUrl, relayAccept); bad++; }
+// NWS zone outlines relay: pages of 1000 by offset only
+const z1 = await go("/api/nws-zones?off=2000", { ASSETS }), z2 = await go("/api/nws-zones?off=1500", { ASSETS }), z3 = await go("/api/nws-zones?off=abc", { ASSETS });
+if (z1.status !== 200 || !/resultRecordCount=1000/.test(relayUrl) || !/resultOffset=2000$/.test(relayUrl) || !/WWA\/watch_warn_adv\/MapServer\/1\/query/.test(relayUrl)) { console.error("NWS zones relay wrong", z1.status, relayUrl); bad++; }
+if (z2.status !== 400 || z3.status !== 400) { console.error("NWS zones relay accepted a bad offset", z2.status, z3.status); bad++; }
 // IEM tile relay: only the site's own tile layers, through the Worker
 globalThis.fetch = async (u) => { relayUrl = String(u); return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "content-type": "image/png" } }); };
 const it1 = await go("/api/iem/c/tile.py/1.0.0/ridge::USCOMP-N0Q-202612302245/5/8/12.png", { ASSETS });

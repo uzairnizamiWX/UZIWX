@@ -174,6 +174,17 @@ function nwsAlerts(request, url, ctx) {
   return relay(request, ctx, new Request(url.origin + "/api/nws-alerts"), "https://api.weather.gov/alerts/active?status=actual", 60,
     (b) => /"features"/.test(b), "application/geo+json");
 }
+// /api/nws-zones?off=N relays one page (1000 shapes) of NOAA's watches/warnings zone outlines, edge-cached 2 minutes.
+// The page asks NOAA directly first; this is the fallback when that big request fails or times out in the browser.
+export const NWS_ZONES = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query" +
+  "?where=1%3D1&outFields=prod_type,cap_id,sig,ends,expiration,url,wfo&returnGeometry=true&outSR=4326&maxAllowableOffset=0.01" +
+  "&geometryPrecision=3&resultRecordCount=1000&f=geojson";
+function nwsZones(request, url, ctx) {
+  const off = Number(url.searchParams.get("off") || "0");
+  if (!Number.isInteger(off) || off < 0 || off > 9000 || off % 1000) return new Response("Bad offset", { status: 400 });
+  return relay(request, ctx, new Request(url.origin + "/api/nws-zones?off=" + off), NWS_ZONES + "&resultOffset=" + off, 120,
+    (b) => /"features"/.test(b), "application/geo+json");
+}
 // /api/iem-lsr relays IEM's storm reports (same query as the page: hours=1..72, or sts/ets in YYYY-MM-DDTHH:MMZ).
 export function lsrQuery(sp) {
   const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/, sts = sp.get("sts"), ets = sp.get("ets"), hours = sp.get("hours");
@@ -389,6 +400,7 @@ export default {
     if (url.pathname === "/api/jma") return jma(request, url, ctx);
     if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
     if (url.pathname === "/api/nws-alerts") return nwsAlerts(request, url, ctx);
+    if (url.pathname === "/api/nws-zones") return nwsZones(request, url, ctx);
     if (url.pathname === "/api/iem-lsr") return iemLsr(request, url, ctx);
     if (url.pathname === "/api/spc-reports") return spcReports(request, url, ctx);
     if (url.pathname.startsWith("/api/iem/")) return iemTile(request, url, ctx);

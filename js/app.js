@@ -2544,7 +2544,7 @@
       zoneShapes(feats).then(function (extra) {
         if (!extra.length) return;
         setVectorData("nws_alerts", { type: "FeatureCollection", features: sortAlerts(poly.concat(extra)) });
-        setHealth("nws_mapservices", "ok", extra.length + " zone alert shapes");
+        setHealth("nws_mapservices", "ok", extra.length + " zone alert shapes" + (zoneVia ? " via the site's relay" : ""));
       }).catch(function () { setHealth("nws_mapservices", "bad", "zone shapes unavailable: only storm-based polygons shown"); });
       state.alerts.US = feats.map(function (f) {
         return { ctry: "US", ev: f.properties.event, col: f.properties._col, rank: SEV_RANK[f.properties.severity] !== undefined ? SEV_RANK[f.properties.severity] : 4, geom: !!f.geometry };
@@ -2562,21 +2562,31 @@
       return (rb == null ? 4 : rb) - (ra == null ? 4 : ra) || (/Warning$/.test(a.properties.event) ? 1 : 0) - (/Warning$/.test(b.properties.event) ? 1 : 0);
     });
   }
+  var zoneVia = false;
   function zoneShapes(feats) {
     var noGeom = feats.filter(function (f) { return !f.geometry; }); if (!noGeom.length) return Promise.resolve([]);
     var byId = {}, polyIds = {};
     feats.forEach(function (f) { var k = capKey(f.properties.id || f.id); if (!k) return; if (f.geometry) polyIds[k] = 1; else byId[k] = f; });
     var base = SRC.nws_mapservices.url + "/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?where=1%3D1&outFields=prod_type,cap_id,sig,ends,expiration,url,wfo" +
-      "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.01&geometryPrecision=3&resultRecordCount=2000&f=geojson";
-    var all = [];
+      "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.01&geometryPrecision=3&resultRecordCount=1000&f=geojson";
+    var all = [], viaRelay = false, relayGot = false;
+    // 1000 shapes a page with a 25-second limit; a page that fails is tried once through the site's Worker.
+    // If a later page still fails, the pages already in hand are kept rather than dropping every zone.
+    function get(u) {
+      var ctl = window.AbortController ? new AbortController() : null, tm = ctl && setTimeout(function () { ctl.abort(); }, 25000);
+      return fetch(u, ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (j) { if (!j || !Array.isArray(j.features)) throw new Error(j && j.error ? j.error.message || "service error" : "no features"); return j; })
+        .finally(function () { if (tm) clearTimeout(tm); });
+    }
     function page(off) {
-      return fetch(base + "&resultOffset=" + off).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) {
-        var f = j.features || []; all = all.concat(f);
-        return f.length >= 2000 && off < 8000 ? page(off + 2000) : all;
-      });
+      var direct = viaRelay ? Promise.reject(new Error("relay")) : get(base + "&resultOffset=" + off);
+      return direct.catch(function () { viaRelay = true; return get("api/nws-zones?off=" + off).then(function (j) { relayGot = true; return j; }); }).then(function (j) {
+        var f = j.features; all = all.concat(f);
+        return (f.length >= 1000 || j.exceededTransferLimit) && off < 9000 ? page(off + 1000) : all;
+      }, function (err) { if (all.length) return all; throw err; });
     }
     return page(0).then(function (shapes) {
-      var out = [];
+      zoneVia = relayGot; var out = [];
       shapes.forEach(function (g) {
         var p = g.properties || {}, k = capKey(p.cap_id); if (!g.geometry || polyIds[k]) return;   // storm-based: the feed already has it
         var a = byId[k];

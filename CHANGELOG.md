@@ -13,6 +13,7 @@
 - Meteorology toolbox (new, from Expert resources or the ⋯ menu): 56 forecasting and research links in seven topics (everyday, observations, radar and satellite, models, tropical, severe and lightning, reading), with a search box across all of them.
 - Flood water seen by satellite (new layer in Hazards, also in the Heavy rain and flooding view): the daily GOES flood extent product through SSEC RealEarth, where standing water is now.
 - Point report: a "More on this place" row with live lightning at that spot (LightningMaps.org), the NWS point forecast, the local NWS forecast discussion, SPC mesoanalysis for US places, and CW3E atmospheric river forecasts for western places.
+- Alert zone shapes (winter, wind, heat, cold, most watches and advisories): fetched from NOAA in pages of 1000 with a 25-second limit; a page that fails is retried through the site's Worker (new /api/nws-zones), and pages already loaded are kept if a later one fails. Before, any failure dropped every zone outline and Feed health showed "zone shapes unavailable".
 - ERA5 build: the CDS client is now always imported with the real "ecmwf" package, even if scripts/models/ecmwf.py was loaded first; a missing ecmwf-datastores-client now stops with a plain message.
 
 ## 0.13.1: feeds that a browser or network blocks
