@@ -1423,7 +1423,7 @@
     { id: "tropics", name: "Hurricane watch", desc: "Active storms, NHC outlook, model tracks, IR satellite", layers: ["nhc_storms", "nhc", "tc", "goes_e_ir"], view: [-70, 24, 3.6], live: true },
     { id: "winter", name: "Winter storm", desc: "Forecast snowfall and freezing rain, alerts, snow and ice reports", layers: ["gfs_snow", "gfs_ice", "nws_alerts", "lsr"], view: [-86, 42, 4.2], live: true },
     { id: "hail", name: "Hail today", desc: "Radar hail swaths, storm reports, SPC outlook", layers: ["mesh", "lsr", "spc"], view: [-96, 38, 4.2], live: true },
-    { id: "flood", name: "Heavy rain and flooding", desc: "Forecast rain vs return period, 24 h rain, alerts", layers: ["rp", "mrms_p24", "nws_alerts"], view: [-92, 35, 4.2], live: true },
+    { id: "flood", name: "Heavy rain and flooding", desc: "Forecast rain vs return period, 24 h rain, flood water seen by satellite, alerts", layers: ["rp", "mrms_p24", "sat_flood", "nws_alerts"], view: [-92, 35, 4.2], live: true },
     { id: "wind", name: "Wind and gusts", desc: "ECMWF wind animation over forecast gusts", layers: ["ec_gust", "ec_wind"], view: [-97, 42, 3.4], live: true },
     { id: "temp", name: "Heat and cold", desc: "GFS 2 m temperature and alerts", layers: ["gfs_t2m", "nws_alerts"], view: [-98, 41, 3.4], live: true },
     { id: "europe", name: "Europe today", desc: "MeteoAlarm warnings, Meteosat IR, worldwide radar", layers: ["warn_eu", "sat_mtg_ir", "rv_radar"], view: [12, 52, 3.4], live: true },
@@ -1683,7 +1683,8 @@
         U.radarAlt = false; U.n0qBack = 0; tileStats.nexrad = { ok: 0, bad: 0 };
         U.radarFails = (U.radarFails || 0) + 1;   // cleared once IEM radar tiles load normally again
         if (state.lstat.nexrad && state.lstat.nexrad.txt === "NOAA backup") state.lstat.nexrad = { cls: "", txt: "" };
-        setHealth("iem_tiles", "wait", "trying IEM radar again");
+        // All three test tiles loaded, so IEM is answering: show that now. The next radar tiles confirm it, or switch to NOAA again.
+        setHealth("iem_tiles", "ok", "back on IEM (test tiles loaded)");
         setHealth("noaa_radar", "idle", "standing by");
         if (DEF.nexrad && DEF.nexrad._on && map.isStyleLoaded()) { try { resetRaster(DEF.nexrad); applyLayer(DEF.nexrad); applyOrder(); renderTime(); } catch (e) { /* next frame change picks it up */ } }
       })
@@ -1891,6 +1892,89 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if ($("tour")) endTour(); else if (!$("sheet").hidden) closeSheet(); else closePop(); } });
 
   // ---------- full-screen sheets: room for features that need more than a dropdown ----------
+  // ---------- Expert resources and the meteorology toolbox ----------
+  function resList(items) {
+    return "<ul class='reslist'>" + items.map(function (r) {
+      return "<li><a href='" + esc(r[1]) + "' target='_blank' rel='noopener noreferrer'>" + esc(r[0]) + " ↗</a><span class='muted'>" + esc(r[2]) + "</span></li>"; }).join("") + "</ul>";
+  }
+  var TOOLBOX = [
+    ["Everyday", [["WPC surface analysis and rainfall forecasts", "https://www.wpc.ncep.noaa.gov/", "Fronts, pressure, quantitative precipitation forecasts and excessive rain outlooks."],
+      ["Aviation Weather Center", "https://aviationweather.gov/", "METARs, TAFs, icing, turbulence and convective SIGMETs."],
+      ["Weathernerds", "https://www.weathernerds.org/", "Fast satellite, model and tropical viewers."],
+      ["Windy", "https://www.windy.com/", "Interactive global model maps."],
+      ["NOAA PSL map room", "https://psl.noaa.gov/map/", "Current global analyses and anomalies."],
+      ["NOAA PSL plotting and analysis", "https://psl.noaa.gov/data/gridded/", "Reanalysis and climate data plotted on demand."],
+      ["Climate Reanalyzer", "https://climatereanalyzer.org/", "Daily global temperature, SST and model maps."],
+      ["NCEP standardized anomalies (WPC)", "https://www.wpc.ncep.noaa.gov/training/SDs/", "How unusual a forecast pattern is, in standard deviations."]]],
+    ["Observations", [["Iowa Environmental Mesonet", "https://mesonet.agron.iastate.edu/", "Observations, archives and plots of almost everything, the source of this site's radar history."],
+      ["Synoptic Data (MesoWest)", "https://mesowest.utah.edu/", "Tens of thousands of surface stations across North America."],
+      ["New York State Mesonet", "https://nysmesonet.org/", "126 stations across New York, every 5 minutes."],
+      ["Oklahoma Mesonet", "https://www.mesonet.org/", "The original statewide mesonet."],
+      ["University of Wyoming soundings", "https://weather.uwyo.edu/upperair/sounding.shtml", "Upper-air soundings worldwide, current and archived."],
+      ["University of Wyoming upper-air maps", "https://weather.uwyo.edu/upperair/uamap.shtml", "Constant pressure maps and archive."],
+      ["SPC sounding archive", "https://www.spc.noaa.gov/exper/soundings/", "Analysed soundings with severe parameters."],
+      ["SPC sounding climatology", "https://www.spc.noaa.gov/exper/soundingclimo/", "How a sounding value compares with the station's record."],
+      ["SPC surface and upper-air maps", "https://www.spc.noaa.gov/obswx/maps/", "Hand-analysis style maps and archive."],
+      ["SPC mesoanalysis archive", "https://www.spc.noaa.gov/exper/ma_archive/", "Past mesoanalysis fields for case studies."],
+      ["NCAR MMM case image archive", "https://www2.mmm.ucar.edu/imagearchive/", "Past radar, satellite and analyses by date."]]],
+    ["Radar and satellite", [["College of DuPage satellite and radar", "https://weather.cod.edu/satrad/", "High-resolution GOES and NEXRAD loops."],
+      ["CIRA Slider", "https://slider.cira.colostate.edu/", "Full-resolution GOES and Himawari imagery with long animations."],
+      ["SSEC RealEarth", "https://realearth.ssec.wisc.edu/", "Satellite, radar and derived products, worldwide."],
+      ["CIMSS GOES imagery", "https://cimss.ssec.wisc.edu/goes/goesdata.html", "GOES products and real-time imagery from Wisconsin."],
+      ["CIMSS MIMIC total precipitable water", "https://tropic.ssec.wisc.edu/real-time/mtpw2/", "Animated global moisture, good for spotting atmospheric rivers."],
+      ["NCEI radar archive viewer", "https://www.ncei.noaa.gov/maps/radar/", "Single-site NEXRAD data for any past date."],
+      ["University of Washington satellite loops", "https://www.atmos.washington.edu/~ovens/loops/", "Pacific and North America loops."]]],
+    ["Models", [["Rapid Refresh and HRRR", "https://rapidrefresh.noaa.gov/", "NOAA's hourly-updating models."],
+      ["NSSL Warn-on-Forecast (WoFS)", "https://cbwofs.nssl.noaa.gov/", "Experimental 0 to 6 hour storm-scale forecasts on active severe days."],
+      ["SPC HREF ensemble viewer", "https://www.spc.noaa.gov/exper/href/", "High-resolution ensemble guidance."],
+      ["SPC SREF plumes", "https://www.spc.noaa.gov/exper/sref/", "Short-range ensemble plumes for any station."],
+      ["GEFS plume viewer", "https://www.emc.ncep.noaa.gov/users/meg/gefs_plumes/", "All GEFS members for a station."],
+      ["Tropical Tidbits models", "https://www.tropicaltidbits.com/analysis/models/", "GFS, ECMWF, Canadian and more."],
+      ["Pivotal Weather", "https://www.pivotalweather.com/", "Model maps for GFS, ECMWF, NAM, HRRR and more."],
+      ["PolarWx model maps", "https://polarwx.com/models/", "Clean model maps and analyses."],
+      ["CW3E atmospheric river forecasts", "https://cw3e.ucsd.edu/iwv-and-ivt-forecasts/", "Water vapour transport forecasts for West Coast flooding."],
+      ["MOS forecasts (NOAA MDL)", "https://vlab.noaa.gov/web/mdl/gfs-mos", "Statistical point forecasts from the GFS and NAM."],
+      ["NOAA NOMADS", "https://nomads.ncep.noaa.gov/", "Raw NCEP model output."]]],
+    ["Tropical", [["National Hurricane Center", "https://www.nhc.noaa.gov/", "Advisories, outlooks and post-storm reports."],
+      ["NOAA AOML hurricane model viewer", "https://storm.aoml.noaa.gov/viewer/", "HAFS and other hurricane models for every active storm."],
+      ["Google Weather Lab cyclones", "https://deepmind.google.com/science/weatherlab", "Experimental AI cyclone ensembles."],
+      ["CIRA tropical cyclone products", "https://rammb-data.cira.colostate.edu/tc_realtime/", "Satellite intensity estimates and wind analyses for every storm."],
+      ["CIMSS tropical cyclones", "https://tropic.ssec.wisc.edu/", "Satellite-derived tropical products and shear."],
+      ["Brian Tang's tropical cyclone guidance (UAlbany)", "https://www.atmos.albany.edu/facstaff/tang/tcguidance/", "Track and intensity guidance with environmental diagnostics."],
+      ["Live hurricane reconnaissance", "https://tropicalatlantic.com/recon/", "Hurricane Hunter flight data as it comes in."],
+      ["Radar loops of landfalling hurricanes (Brian McNoldy)", "https://bmcnoldy.earth.miami.edu/tropics/radar/", "Archive of landfall radar loops."],
+      ["CPC MJO monitoring", "https://www.cpc.ncep.noaa.gov/products/precip/CWlink/MJO/mjo.shtml", "MJO phase and forecasts, a driver of tropical activity weeks ahead."],
+      ["Kyle MacRitchie's MJO and tropical waves", "https://www.kylemacritchie.com/", "MJO and wave tracking."],
+      ["CPC ocean monitoring briefing", "https://www.cpc.ncep.noaa.gov/products/GODAS/ocean_briefing.shtml", "Monthly ocean state and ENSO."],
+      ["CPC Relative Oceanic Niño Index (RONI)", "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/", "The index CPC now uses to track El Niño and La Niña."]]],
+    ["Severe and lightning", [["Storm Prediction Center", "https://www.spc.noaa.gov/", "Outlooks, watches and mesoscale discussions."],
+      ["SPC mesoanalysis", "https://www.spc.noaa.gov/exper/mesoanalysis/", "Hourly severe weather ingredients."],
+      ["SPC severe weather climatology", "https://www.spc.noaa.gov/climo/online/rda/", "Local tornado, hail and wind frequencies by day of year."],
+      ["LightningMaps.org", "https://www.lightningmaps.org/", "Live lightning worldwide from the Blitzortung network."],
+      ["World Wide Lightning Location Network", "https://wwlln.org/", "Global lightning network from the University of Washington."]]],
+    ["Reading", [["CIMSS satellite blog", "https://cimss.ssec.wisc.edu/satellite-blog/", "Case studies of notable weather from the satellite view."],
+      ["Brian McNoldy's Tropical Atlantic Update", "https://bmcnoldy.blogspot.com/", "Clear, regular commentary on the Atlantic tropics."]]]];
+  function toolboxHTML(tab, q) {
+    q = (q || "").trim().toLowerCase();
+    if (!q) return resList(TOOLBOX[tab][1]);
+    var out = TOOLBOX.map(function (t) {
+      var hit = t[1].filter(function (r) { return (r[0] + " " + r[2] + " " + t[0]).toLowerCase().indexOf(q) > -1; });
+      return hit.length ? "<h3>" + esc(t[0]) + "</h3>" + resList(hit) : "";
+    }).join("");
+    return out || "<p class='muted'>No links match.</p>";
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-tbx]"); if (!b) return;
+    document.querySelectorAll("[data-tbx]").forEach(function (x) { x.classList.toggle("on", x === b); });
+    var q = $("tbxQ"); if (q) q.value = "";
+    $("tbxBody").innerHTML = toolboxHTML(+b.getAttribute("data-tbx"), "");
+  });
+  document.addEventListener("input", function (e) {
+    if (!e.target || e.target.id !== "tbxQ") return;
+    var on = document.querySelector("[data-tbx].on"), q = e.target.value;
+    document.querySelector(".tbxtabs").classList.toggle("dim", !!q.trim());
+    $("tbxBody").innerHTML = toolboxHTML(on ? +on.getAttribute("data-tbx") : 0, q);
+  });
   var SHEETS = {
     guide: function () {
       function sec(t, items) { return "<h3>" + t + "</h3><ul class='guide'>" + items.map(function (i) { return "<li>" + i + "</li>"; }).join("") + "</ul>"; }
@@ -2019,25 +2103,35 @@
     },
     resources: function () {
       var g = [
-        ["Forecast centres", [["NOAA National Weather Service", "https://www.weather.gov/", "Local forecasts, warnings and forecast discussions for every US office."],
+        ["Official forecasts and warnings", [["NOAA National Weather Service", "https://www.weather.gov/", "Local forecasts, warnings and forecast discussions for every US office."],
           ["Storm Prediction Center (SPC)", "https://www.spc.noaa.gov/", "Convective outlooks, mesoscale discussions, watches and storm reports."],
           ["Weather Prediction Center (WPC)", "https://www.wpc.ncep.noaa.gov/", "Surface analyses, excessive rainfall outlooks, winter weather and day 3 to 7 forecasts."],
           ["National Hurricane Center (NHC)", "https://www.nhc.noaa.gov/", "Advisories, outlooks, cones and post-storm reports."],
           ["Climate Prediction Center (CPC)", "https://www.cpc.ncep.noaa.gov/", "ENSO discussions, RONI, 6 to 10 day, monthly and seasonal outlooks."],
-          ["NOAA", "https://www.noaa.gov/", "The parent agency: weather, oceans, climate and satellites."]]],
-        ["Model and tropical sites", [["Tropical Tidbits", "https://www.tropicaltidbits.com/", "Model maps, soundings, ensembles and tropical analysis."],
+          ["Environment and Climate Change Canada", "https://weather.gc.ca/", "Canadian forecasts and alerts."]]],
+        ["Hurricane season", [["NOAA AOML hurricane model viewer", "https://storm.aoml.noaa.gov/viewer/", "HAFS and other hurricane model runs, tracks and intensity, for every active storm."],
+          ["Google Weather Lab cyclones", "https://deepmind.google.com/science/weatherlab", "Experimental AI tropical cyclone track and intensity ensembles."],
+          ["Tropical Tidbits", "https://www.tropicaltidbits.com/", "Model maps, ensembles and tropical analysis."],
           ["PolarWx tropical (Tomer Burg)", "https://polarwx.com/tropical/", "Tropical cyclone tracks, intensity guidance and model analysis."],
-          ["Pivotal Weather", "https://www.pivotalweather.com/", "Model maps for GFS, ECMWF, NAM, HRRR and more."],
-          ["College of DuPage NEXLAB", "https://weather.cod.edu/", "Satellite, radar and model viewers."]]],
-        ["Climate and reanalysis", [["Climate Reanalyzer animations (Univ. of Maine)", "https://climatereanalyzer.org/clim/animations/", "Daily global SST, temperature and precipitation maps and animations."],
+          ["ECMWF charts", "https://charts.ecmwf.int/", "Official ECMWF charts, including tropical cyclone strike probabilities."]]],
+        ["Severe convective storms", [["SPC mesoanalysis", "https://www.spc.noaa.gov/exper/mesoanalysis/", "Hourly instability, shear and composite parameters on severe days."],
+          ["SPC HREF ensemble viewer", "https://www.spc.noaa.gov/exper/href/", "High-resolution ensemble guidance for severe storms and heavy rain over the next 2 days."],
+          ["SPC severe weather climatology", "https://www.spc.noaa.gov/climo/online/rda/", "How often tornadoes, hail and damaging wind occur near each forecast office, by day of year."]]],
+        ["Climate, history and claims context", [["xmACIS station climate (NOAA RCCs)", "https://xmacis.rcc-acis.org/", "Station records, normals and daily data for any US site."],
+          ["NCEI Storm Events database", "https://www.ncdc.noaa.gov/stormevents/", "Every NWS storm report with damage estimates, back to 1950."],
+          ["NCEI radar archive viewer", "https://www.ncei.noaa.gov/maps/radar/", "Single-site NEXRAD data for any past date, useful for verifying a date of loss."],
           ["IMERG precipitation climatology (NASA GPM)", "https://gpm.nasa.gov/data/imerg/precipitation-climatology", "Satellite-based monthly and annual precipitation normals."],
-          ["xmACIS station climate (NOAA RCCs)", "https://xmacis.rcc-acis.org/", "Station records, normals and daily data for any US site."],
-          ["ENSO Tracker", "https://www.ensotracker.com/", "Weekly Niño-region readings and RONI, with year comparisons."]]],
-        ["Model guidance", [["ECMWF charts", "https://charts.ecmwf.int/", "Official ECMWF forecast charts, including tropical cyclone strike probabilities."],
-          ["NOAA NOMADS", "https://nomads.ncep.noaa.gov/", "Raw NCEP model output."]]]];
-      return '<h1 id="sheetTitle">Expert resources</h1><p class="lede">Pages worth having open next to Atmorisk. Some of them are data sources here too.</p>' +
-        g.map(function (sec) { return "<h3>" + esc(sec[0]) + "</h3><ul class='reslist'>" + sec[1].map(function (r) {
-          return "<li><a href='" + esc(r[1]) + "' target='_blank' rel='noopener noreferrer'>" + esc(r[0]) + " ↗</a><span class='muted'>" + esc(r[2]) + "</span></li>"; }).join("") + "</ul>"; }).join("");
+          ["ENSO Tracker", "https://www.ensotracker.com/", "Weekly Niño-region readings and RONI, with year comparisons."]]]];
+      return '<h1 id="sheetTitle">Expert resources</h1><p class="lede">Pages worth having open next to Atmorisk when a storm, a claim or a season is on the table. Some of them are data sources here too.</p>' +
+        "<button type='button' class='toolcard' data-sheet='toolbox'><b>Meteorology toolbox</b><span>More than 50 forecasting and research links by topic, with a search box: observations, radar and satellite, models, tropical, severe weather, climate.</span></button>" +
+        g.map(function (sec) { return "<h3>" + esc(sec[0]) + "</h3>" + resList(sec[1]); }).join("");
+    },
+    toolbox: function () {
+      var tabs = TOOLBOX.map(function (t, i) { return "<button type='button' data-tbx='" + i + "'" + (i === 0 ? " class='on'" : "") + ">" + esc(t[0]) + "</button>"; }).join("");
+      return '<h1 id="sheetTitle">Meteorology toolbox</h1><p class="lede">Forecasting and research pages by topic, for when you want to go deeper than the map.</p>' +
+        "<div class='tbxbar'><input type='search' id='tbxQ' class='insel' placeholder='Search all links (for example: sounding, MJO, lightning)' aria-label='Search the toolbox'>" +
+        "<div class='seg tbxtabs' role='tablist'>" + tabs + "</div></div><div id='tbxBody'>" + toolboxHTML(0, "") + "</div>" +
+        "<p class='muted small'>Outside sites, not part of Atmorisk. <a href='#' data-sheet='resources'>Back to expert resources</a></p>";
     },
     credits: function () {
       var rows = window.WX_SOURCES.sources.filter(function (s) { return s.phase === 1; }).map(function (s) {
@@ -2212,7 +2306,7 @@
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     if (lastFocus) lastFocus.focus();
   }
-  document.addEventListener("click", function (e) { var b = e.target.closest("[data-sheet]"); if (b) openSheet(b.getAttribute("data-sheet")); });
+  document.addEventListener("click", function (e) { var b = e.target.closest("[data-sheet]"); if (b) { if (b.tagName === "A") e.preventDefault(); openSheet(b.getAttribute("data-sheet")); } });
   $("sheetClose").addEventListener("click", closeSheet);
   $("sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
   window.addEventListener("hashchange", function () { var h = location.hash.slice(1); if (SHEETS[h]) openSheet(h); });
@@ -3273,6 +3367,14 @@
     else if (!P.climo && P.fc) h += "<p class='loading'>Loading 30 years of climate for this date…</p>";
     if (window.WXFlood) h += WXFlood.pointHTML(P, function () { if (state.point === P) renderPoint(); });
     if (window.WXLoss && (P.nws || P.err.nws)) h += WXLoss.pointHTML(P, function () { if (state.point === P) renderPoint(); });
+    // Outside pages for this exact spot (live lightning, NWS forecast, nearest-office discussion)
+    var la = P.lat.toFixed(3), lo = P.lon.toFixed(3);
+    h += "<h3>More on this place</h3><p class='plinks'>" +
+      link("https://www.lightningmaps.org/#m=oss;t=3;s=0;o=0;b=;ts=0;y=" + la + ";x=" + lo + ";z=8;d=2;dl=2;dc=0;", "Live lightning here, LightningMaps.org") +
+      (P.nws ? link("https://forecast.weather.gov/MapClick.php?lat=" + la + "&lon=" + lo, "NWS forecast for this point") : "") +
+      (P.nws && P.nws.office ? link("https://forecast.weather.gov/product.php?site=" + encodeURIComponent(P.nws.office) + "&issuedby=" + encodeURIComponent(P.nws.office) + "&product=AFD&format=txt", "Forecast discussion, NWS " + P.nws.office) : "") +
+      (P.nws ? link("https://www.spc.noaa.gov/exper/mesoanalysis/new/viewsector.php?sector=19", "Severe weather ingredients now, SPC mesoanalysis") : "") +
+      (P.lon < -100 && P.lat > 25 && P.lat < 62 ? link("https://cw3e.ucsd.edu/iwv-and-ivt-forecasts/", "Atmospheric river forecasts, CW3E") : "") + "</p>";
     h += '<p class="note" style="margin-top:16px">Sources: Open-Meteo.com (forecast and ERA5, CC BY 4.0)' + (P.nws ? ", NOAA/NWS" : "") + (P.acis && P.acis.st ? ", NOAA RCC ACIS" : "") + ".</p>";
     $("pointBody").innerHTML = h; drawChart();
   }

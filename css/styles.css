@@ -573,3 +573,9 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .losschip button{border:0;background:rgba(255,255,255,.1);color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:16px;line-height:1;flex:none}
 .losschip button:hover{background:rgba(255,255,255,.22)}
 @media (max-width:900px){.losschip{left:12px;bottom:auto;top:118px;max-width:calc(100% - 150px)}}
+.toolcard{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%;margin:6px 0 4px;padding:14px 16px;border-radius:14px;border:1px solid rgba(180,140,255,.35);background:linear-gradient(135deg,rgba(150,90,255,.16),rgba(80,60,140,.10));color:inherit;cursor:pointer}
+.toolcard b{font-size:15px}.toolcard span{font-size:13px;opacity:.8}.toolcard:hover{border-color:rgba(200,170,255,.7)}
+.tbxbar{display:flex;flex-direction:column;gap:10px;margin:8px 0 14px;position:sticky;top:-1px;z-index:2;padding:6px 0;background:inherit}
+.tbxbar input{width:100%}
+.tbxtabs{flex-wrap:wrap;border-radius:14px;margin:0}.tbxtabs button{flex:1 0 auto;padding:6px 12px}
+.tbxtabs.dim{opacity:.45}

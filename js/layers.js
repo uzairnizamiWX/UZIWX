@@ -351,6 +351,12 @@
     { id: "mesh", group: "hazard", name: "Hail swaths (MRMS MESH)", src: "mrms_mesh", on: false, opacity: 0.85,
       gridded: { mesh: true, palette: "mesh" }, legendTitle: "Largest hail estimated by radar (in)", hoverLabel: "Hail (MESH)",
       note: "NOAA MRMS Maximum Estimated Size of Hail over 24 hours: the last 24 hours, or any day (12z to 12z) since the archive began. A radar estimate of the largest hail aloft, often larger than what reached the ground. Pair it with storm reports." },
+    {
+      id: "sat_flood", group: "hazard", name: "Flood water seen by satellite (daily)", src: "ssec_realearth", on: false, opacity: 0.85, maxzoom: 10,
+      time: { kind: "none" },
+      url: function () { return "https://realearth.ssec.wisc.edu/tiles/ABI-Flood-DCOM/{z}/{x}/{y}.png"; },
+      note: "Standing water detected by GOES ABI satellites over the last day, cloud-free views combined (NOAA JPSS/GOES flood mapping, George Mason University and SSEC). Shows where water is now, not a forecast; clouds can hide flooding. Source: SSEC RealEarth, UW-Madison."
+    },
     { id: "warn_mx", group: "hazard", name: "Mexico alerts (SMN)", src: "smn", on: false, opacity: 0.45, vector: true,
       note: "Servicio Meteorológico Nacional (CONAGUA) alerts by state from its official CAP feed: tropical cyclones, heavy rain, cold fronts, heat, wind. Text in Spanish, as issued." },
     {

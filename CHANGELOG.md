@@ -8,6 +8,11 @@
 - Storm reports: if IEM does not answer, the page tries IEM through the site's relay, then SPC's own reports (tornado, hail and wind only, labelled as the SPC backup). Feed health lists the SPC backup separately.
 - Radar backup: switching back to IEM now needs three test tiles to load, and each failed return doubles the wait (5, 10, 20, then 30 minutes), so the radar no longer flips between IEM and NOAA while IEM is struggling. Feed health no longer shows IEM "using NOAA backup" after the switch back.
 - Losses: a hurricane track or loss markers shown from the Losses tab now come with a chip on the map ("Loss events: name" with a ×) and a "Remove from map" button in their popup. Before, they could not be removed.
+- Radar status: after the switch back from the NOAA backup, Feed health now says "back on IEM (test tiles loaded)" instead of staying on a yellow "trying IEM radar again".
+- Expert resources: reorganised around insurance use (official forecasts and warnings, hurricane season, severe convective storms, climate, history and claims context), with new links such as the AOML hurricane model viewer, Google Weather Lab, SPC mesoanalysis, HREF, severe climatology, NCEI Storm Events and the NCEI radar archive.
+- Meteorology toolbox (new, from Expert resources or the ⋯ menu): 56 forecasting and research links in seven topics (everyday, observations, radar and satellite, models, tropical, severe and lightning, reading), with a search box across all of them.
+- Flood water seen by satellite (new layer in Hazards, also in the Heavy rain and flooding view): the daily GOES flood extent product through SSEC RealEarth, where standing water is now.
+- Point report: a "More on this place" row with live lightning at that spot (LightningMaps.org), the NWS point forecast, the local NWS forecast discussion, SPC mesoanalysis for US places, and CW3E atmospheric river forecasts for western places.
 - ERA5 build: the CDS client is now always imported with the real "ecmwf" package, even if scripts/models/ecmwf.py was loaded first; a missing ecmwf-datastores-client now stops with a plain message.
 
 ## 0.13.1: feeds that a browser or network blocks

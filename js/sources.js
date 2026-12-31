@@ -542,6 +542,20 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "ssec_realearth",
+      "name": "SSEC RealEarth (satellite flood mapping)",
+      "owner": "University of Wisconsin-Madison SSEC; flood product NOAA JPSS/GOES with George Mason University",
+      "region": "Americas",
+      "kind": "tiles",
+      "url": "https://realearth.ssec.wisc.edu/tiles/ABI-Flood-DCOM/{z}/{x}/{y}.png",
+      "test_url": "https://realearth.ssec.wisc.edu/tiles/ABI-Flood-DCOM/4/3/6.png",
+      "refresh_sec": 3600,
+      "license": "Free public use with acknowledgement",
+      "attribution": "Source: SSEC RealEarth, UW-Madison",
+      "docs": "https://realearth.ssec.wisc.edu/doc/dataaccess.php",
+      "phase": 1
+    },
+    {
       "id": "spc_reports",
       "name": "SPC storm reports (backup for storm reports)",
       "owner": "NOAA Storm Prediction Center",
