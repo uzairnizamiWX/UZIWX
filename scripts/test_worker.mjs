@@ -1,5 +1,5 @@
 // Unit test for worker.mjs with a fake R2 bucket and fake ASSETS (run: node scripts/test_worker.mjs).
-import worker from "../worker.mjs";
+import worker, { spcCsvToFeatures } from "../worker.mjs";
 const store = new Map([["models/gfs/latest.json", '{"run":"x"}']]);
 globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
 const MODELS = { get: async (k) => store.has(k) ? { body: store.get(k), httpEtag: '"e"', writeHttpMetadata: (h) => h.set("content-type", "application/json") } : null };
@@ -112,5 +112,16 @@ if (t1.status !== 200 || t1.headers.get("content-type") !== "image/png" || !/lay
 await go("/api/nfhl/tile/12/1205/1539.png", { ASSETS });
 if (!/dpi=24/.test(femaUrl)) { console.error("nfhl tile at zoom 12 should ask for 24 dpi (same scale as zoom 14)", femaUrl); bad++; }
 if ((await go("/api/nfhl/tile/8/40/90.png", { ASSETS })).status !== 400) { console.error("nfhl tile below zoom 12 should be refused"); bad++; }
+// SPC storm reports CSV (the storm report backup): sections by header, 12z-to-12z day, hail in hundredths of an inch
+{
+  const csv = "Time,F_Scale,Location,County,State,Lat,Lon,Comments\n2215,UNK,2 N Moore,Cleveland,OK,35.37,-97.49,Brief tornado (OUN)\n" +
+    "Time,Speed,Location,County,State,Lat,Lon,Comments\n0130,65,Tulsa,Tulsa,OK,36.15,-95.99,Trees down\n" +
+    "Time,Size,Location,County,State,Lat,Lon,Comments\n2300,175,Norman,Cleveland,OK,35.22,-97.44,Golf ball hail\n";
+  const f = spcCsvToFeatures(csv, "2026-05-01"), byT = Object.fromEntries(f.map((x) => [x.properties.type, x.properties]));
+  if (f.length !== 3) { console.error("spc csv: expected 3 reports, got", f.length); bad++; }
+  if (byT.H && (byT.H.magnitude !== "1.75" || byT.H.unit !== "INCH")) { console.error("spc csv: hail size wrong", byT.H); bad++; }
+  if (byT.G && byT.G.valid !== "2026-05-02T01:30:00") { console.error("spc csv: after-midnight wind report should fall on the next date", byT.G.valid); bad++; }
+  if (byT.T && byT.T.valid !== "2026-05-01T22:15:00") { console.error("spc csv: tornado time wrong", byT.T.valid); bad++; }
+}
 if (bad) process.exit(1);
 console.log("worker test passed:", checks.length, "cases");

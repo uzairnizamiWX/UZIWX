@@ -4,6 +4,9 @@
 
 - Radar: when IEM's radar tiles keep failing, directly and through the site's relay, the last four hours of radar switch to NOAA's own base reflectivity service (mapservices.weather.noaa.gov). The layer then reads "NOAA backup" and Feed health lists it separately. Every 2.5 minutes the site tests one IEM tile and switches back as soon as IEM answers, since only IEM has the archive back to 1995.
 - Radar layer sources are rebuilt on each switch, which also stops a rare drawing error after many failed tiles.
+- Start here card (Event now, Check a location, Review a portfolio): still opens by itself on the first visit only, and can now be reopened any time from the ⋯ menu (Start here) as well as Views.
+- Storm reports: if IEM does not answer, the page tries IEM through the site's relay, then SPC's own reports (tornado, hail and wind only, labelled as the SPC backup). Feed health lists the SPC backup separately.
+- Radar backup: switching back to IEM now needs three test tiles to load, and each failed return doubles the wait (5, 10, 20, then 30 minutes), so the radar no longer flips between IEM and NOAA while IEM is struggling. Feed health no longer shows IEM "using NOAA backup" after the switch back.
 - ERA5 build: the CDS client is now always imported with the real "ecmwf" package, even if scripts/models/ecmwf.py was loaded first; a missing ecmwf-datastores-client now stops with a plain message.
 
 ## 0.13.1: feeds that a browser or network blocks

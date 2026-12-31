@@ -314,8 +314,11 @@
     }
     if (badShare >= 0.5 && id === "nexrad" && !U.radarAlt && Date.now() - curT() <= 4 * 3600000) {
       // IEM still failing, direct and relayed: switch recent radar to NOAA's own service until IEM answers again
+      // Each failed return to IEM doubles the wait before the next try: 5, 10, 20, then 30 minutes.
       U.radarAlt = true; U.n0qBack = 0; tileStats[id] = { ok: 0, bad: 0 };
+      U.radarRetryAt = Date.now() + Math.min(30, 5 * Math.pow(2, U.radarFails || 0)) * 60000;
       setHealth(def.src, "bad", "tiles failing (nexrad), using NOAA backup");
+      setHealth("noaa_radar", "wait", "loading");
       resetRaster(def); applyLayer(def); applyOrder(); return;
     }
     if (badShare >= 0.5) {
@@ -325,6 +328,7 @@
       if (state.lstat[id] && state.lstat[id].txt === "tiles failing") state.lstat[id] = { cls: "", txt: "" };   // recovered (for example through the relay)
       setHealth(src, "ok", ts.bad ? "tiles ok, " + ts.bad + " missing" : "tiles ok");
       if (src === "noaa_radar") state.lstat[id] = { cls: "", txt: "NOAA backup" };
+      else if (id === "nexrad" && n >= 12) U.radarFails = 0;   // IEM radar is healthy again
     }
     renderStatus(id);
   }
@@ -1485,10 +1489,13 @@
     var b = e.target.closest && e.target.closest("[data-door]"); if (b) { e.preventDefault(); openDoor(b.getAttribute("data-door")); return; }
     if (e.target.closest && e.target.closest("#doorX")) { var dc = $("doorCard"); if (dc) dc.remove(); savePref("doors", true); }
   });
-  function showDoors() {
-    if (readPref("doors", false) || $("doorCard") || /[?&]tour=0/.test(location.search) && !/[?&]doors=1/.test(location.search)) return;
+  // Opens by itself on the first visit only; the More menu (⋯, "Start here") and Views reopen it any time.
+  function showDoors(force) {
+    if ($("doorCard")) return;
+    if (!force && (readPref("doors", false) || /[?&]tour=0/.test(location.search) && !/[?&]doors=1/.test(location.search))) return;
     var c = document.createElement("section"); c.className = "doorcard"; c.id = "doorCard"; c.setAttribute("aria-label", "Start here");
-    c.innerHTML = "<header><b>What would you like to do?</b><button type='button' class='ghost' id='doorX' aria-label='Close'>×</button></header>" + doorsHTML() + "<p class='muted small'>All three stay in Views at the top.</p>";
+    c.innerHTML = "<header><b>What would you like to do?</b><button type='button' class='ghost' id='doorX' aria-label='Close'>×</button></header>" + doorsHTML() +
+      "<p class='muted small'>Reopen it any time from the ⋯ menu (Start here) or Views, at the end of the search bar.</p>";
     document.querySelector(".stage").appendChild(c);
   }
   var sq = $("placeQ"), sdrop = $("searchDrop"), sTimer = null, sResults = [], sSel = -1;
@@ -1662,14 +1669,21 @@
   }
   // While on the NOAA backup, test one IEM radar tile on each probe; when it loads, go back to IEM (it has the archive).
   function retryIEMRadar() {
-    if (!U.radarAlt) return;
+    if (!U.radarAlt || Date.now() < (U.radarRetryAt || 0)) return;
     var st = U.stamp(U.n0q || U.floorTo(Date.now() - 10 * 60000, 5));
     var base = U.iemRelay ? "api/iem/c/tile.py/1.0.0/" : "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/";
-    return fetch(base + "ridge::USCOMP-N0Q-" + st + "/4/3/6.png", { cache: "no-cache" })
-      .then(function (r) {
-        if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) return;
+    // Three tiles in different places must all load: one lucky tile is not enough while IEM is struggling.
+    var tiles = ["4/3/6", "5/8/12", "6/15/24"].map(function (z) {
+      return fetch(base + "ridge::USCOMP-N0Q-" + st + "/" + z + ".png", { cache: "no-cache" })
+        .then(function (r) { return r.ok && /^image\//.test(r.headers.get("content-type") || ""); }, function () { return false; });
+    });
+    return Promise.all(tiles)
+      .then(function (ok) {
+        if (!U.radarAlt || ok.indexOf(false) > -1) return;
         U.radarAlt = false; U.n0qBack = 0; tileStats.nexrad = { ok: 0, bad: 0 };
+        U.radarFails = (U.radarFails || 0) + 1;   // cleared once IEM radar tiles load normally again
         if (state.lstat.nexrad && state.lstat.nexrad.txt === "NOAA backup") state.lstat.nexrad = { cls: "", txt: "" };
+        setHealth("iem_tiles", "wait", "trying IEM radar again");
         setHealth("noaa_radar", "idle", "standing by");
         if (DEF.nexrad && DEF.nexrad._on && map.isStyleLoaded()) { try { resetRaster(DEF.nexrad); applyLayer(DEF.nexrad); applyOrder(); renderTime(); } catch (e) { /* next frame change picks it up */ } }
       })
@@ -1958,7 +1972,7 @@
           "<b>5. Build a library.</b> <b>Save to my library</b> keeps the footprint, at its current position, in this browser. Load another portfolio later and press <b>Run all and add to the report</b> to count every saved scenario against it in one go. <b>Download library</b> saves the list as a file you can load in another browser.",
           "The counts are exposure inside the footprint, not a loss estimate. Moving keeps the footprint's size and shape but not the conditions that made it (a hurricane moved inland would weaken, a surge area moved off the coast would not flood)."]) +
         sec("Start here", [
-          "<b>Event now</b> turns on radar, warnings, the SPC outlook, active storms and their model tracks, hail swaths and storm reports, and flies to the action. <b>Check a location</b>: search or click any place for the point report. <b>Review a portfolio</b> opens the exposure overlay in the lab. All three are in Views, at the top."]) +
+          "<b>Event now</b> turns on radar, warnings, the SPC outlook, active storms and their model tracks, hail swaths and storm reports, and flies to the action. <b>Check a location</b>: search or click any place for the point report. <b>Review a portfolio</b> opens the exposure overlay in the lab. All three are in Views (end of the search bar) and in the ⋯ menu under Start here; the card itself opens on the first visit."]) +
         sec("Hail, snow and ice", [
           "<b>Hail swaths (MRMS MESH)</b>, in Hazards: the largest hail the radar network estimates over 24 hours. Follow the timeline (live: the last 24 hours; in the past: that day, 12z to 12z) or pick a day. Red is 2 inches and up. It is an estimate of hail aloft: pair it with storm reports.",
           "<b>Snowfall and freezing rain</b>, in Models: GFS and ECMWF totals from the start of the run. Snow uses a 10:1 ratio; freezing rain is liquid, an upper bound on ice on wires and trees. Storm reports now include snow and ice reports from NWS spotters and CoCoRaHS and cooperative observers."]) +
@@ -3308,7 +3322,12 @@
     if (!DEF.lsr._on) return Promise.resolve();
     var r = lsrRange(), tok = ++lsrTok;
     state.lstat.lsr = { cls: "", txt: "loading…" }; renderStatus("lsr");
-    return getJSON("iem_lsr", LSR + (r ? "?sts=" + isoMinZ(r[0]) + "&ets=" + isoMinZ(r[1]) : "?hours=24")).then(function (j) {
+    // IEM direct, then IEM through the site's relay, then SPC's own reports (tornado, wind and hail only) through the Worker.
+    var qs = r ? "?sts=" + isoMinZ(r[0]) + "&ets=" + isoMinZ(r[1]) : "?hours=24", via = "";
+    return getJSON("iem_lsr", LSR + qs)
+      .catch(function () { via = "relay"; return getJSON("iem_lsr", "api/iem-lsr" + qs); })
+      .catch(function () { via = "spc"; return getJSON("spc_reports", "api/spc-reports?day=" + (r ? new Date(r[0]).toISOString().slice(0, 10) : "live")); })
+      .then(function (j) {
       if (tok !== lsrTok) return;
       var c = { T: 0, H: 0, W: 0, S: 0, I: 0, O: 0 }, out = [];
       (j.features || []).forEach(function (f) {
@@ -3322,7 +3341,11 @@
       setVectorData("lsr", { type: "FeatureCollection", features: out });
       var when = r ? new Date(r[0]).toISOString().slice(0, 10) + ", 12z to 12z" : "Last 24 h";
       state.lstat.lsr = { cls: out.length ? "live" : "na", txt: when + ": " + c.T + " tornado, " + c.H + " hail, " + c.W + " wind" + (c.S ? ", " + c.S + " snow" : "") + (c.I ? ", " + c.I + " ice" : "") + (state.lsr.all ? ", " + c.O + " other" : "") };
-      renderStatus("lsr"); setHealth("iem_lsr", "ok", out.length + " reports");
+      if (via === "spc") {
+        state.lstat.lsr.txt += " (SPC backup: tornado, hail and wind only)";
+        setHealth("iem_lsr", "bad", "offline, using SPC reports"); setHealth("spc_reports", "ok", out.length + " reports");
+      } else setHealth("iem_lsr", "ok", out.length + " reports" + (via ? " via the site's relay" : ""));
+      renderStatus("lsr");
     }).catch(function () { if (tok === lsrTok) { state.lstat.lsr = { cls: "bad", txt: "storm reports did not load" }; renderStatus("lsr"); } });
   }
   function lsrControls() {
@@ -3513,6 +3536,7 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-tour]");
     if (b) { var a = b.getAttribute("data-tour"); if (a === "skip") endTour(); else startTour(state.tourI + (a === "next" ? 1 : -1)); return; }
+    if (e.target.closest("#doorsBtn")) { e.stopPropagation(); closePop(); setTimeout(function () { showDoors(true); }, 60); }
     if (e.target.closest("#tourBtn, [data-tour-start]")) { e.stopPropagation(); closePop(); setTimeout(function () { startTour(0); }, 60); }
   });
 

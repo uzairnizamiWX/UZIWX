@@ -542,6 +542,21 @@ window.WX_SOURCES = {
       "phase": 1
     },
     {
+      "id": "spc_reports",
+      "name": "SPC storm reports (backup for storm reports)",
+      "owner": "NOAA Storm Prediction Center",
+      "region": "US",
+      "kind": "csv",
+      "url": "https://www.spc.noaa.gov/climo/reports/today_filtered.csv",
+      "test_url": "https://www.spc.noaa.gov/climo/reports/today_filtered.csv",
+      "refresh_sec": 300,
+      "license": "US Government work, public domain",
+      "attribution": "NOAA/NWS Storm Prediction Center",
+      "docs": "https://www.spc.noaa.gov/climo/reports/",
+      "note": "Used through the site's Worker (/api/spc-reports) only when IEM's storm reports fail. Tornado, wind and hail only.",
+      "phase": 1
+    },
+    {
       "id": "iem_lsr",
       "name": "NWS local storm reports (Iowa Environmental Mesonet)",
       "owner": "NOAA NWS, via Iowa Environmental Mesonet",
