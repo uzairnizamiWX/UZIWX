@@ -317,17 +317,23 @@
       // Each failed return to IEM doubles the wait before the next try: 5, 10, 20, then 30 minutes.
       U.radarAlt = true; U.n0qBack = 0; tileStats[id] = { ok: 0, bad: 0 };
       U.radarRetryAt = Date.now() + Math.min(30, 5 * Math.pow(2, U.radarFails || 0)) * 60000;
-      setHealth(def.src, "bad", "tiles failing (nexrad), using NOAA backup");
+      // Amber, not red: radar is still on the map, from NOAA. Red is kept for radar actually missing.
+      setHealth(def.src, "wait", "IEM radar slow: NOAA backup covering the last 4 hours");
       setHealth("noaa_radar", "wait", "loading");
       resetRaster(def); applyLayer(def); applyOrder(); return;
     }
     if (badShare >= 0.5) {
       state.lstat[id] = { cls: "bad", txt: "tiles failing" };
       setHealth(src, "bad", "tiles failing (" + id + ")");
+      if (src === "noaa_radar") setHealth("iem_tiles", "bad", "radar unavailable: IEM and the NOAA backup are both failing");
     } else if (!state.health[src] || state.health[src].status !== "bad" || state.health[src].info.indexOf("(" + id + ")") > -1) {
       if (state.lstat[id] && state.lstat[id].txt === "tiles failing") state.lstat[id] = { cls: "", txt: "" };   // recovered (for example through the relay)
       setHealth(src, "ok", ts.bad ? "tiles ok, " + ts.bad + " missing" : "tiles ok");
-      if (src === "noaa_radar") state.lstat[id] = { cls: "", txt: "NOAA backup" };
+      if (src === "noaa_radar") {
+        state.lstat[id] = { cls: "", txt: "NOAA backup" };
+        var ih = state.health.iem_tiles;   // keep the IEM row amber (not red) while NOAA is covering radar
+        if (!ih || ih.status !== "bad" || /nexrad|NOAA/.test(ih.info)) setHealth("iem_tiles", "wait", "IEM radar slow: NOAA backup covering the last 4 hours");
+      }
       else if (id === "nexrad" && n >= 12) U.radarFails = 0;   // IEM radar is healthy again
     }
     renderStatus(id);
