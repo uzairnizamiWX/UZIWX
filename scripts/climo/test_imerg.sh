@@ -17,11 +17,11 @@ def nc(path, steps, units, value):
         a[:, lon < -120, :] *= 2                      # wetter west of 120W
         v[:] = a; v.units = units
 w = root / "w"; w.mkdir()
-nc(w / "IMERG-Final.CLIM.V07B.nc4", 1, "mm/hr", 0.1)       # 0.1 mm/hr -> 876.6 mm/yr = 34.51 in
+nc(w / "IMERG-Final.CLIM.V07B.nc4", 1, "mm / yr", 876.6)  # real file says "mm / yr"; 876.6 mm = 34.51 in
 with zipfile.ZipFile(root / "annual.zip", "w") as z: z.write(w / "IMERG-Final.CLIM.V07B.nc4", "IMERG-Final.CLIM.V07B.nc4")
 with zipfile.ZipFile(root / "monthly.zip", "w") as z:
     for m in range(1, 13):
-        p = w / f"IMERG_monthly_climatology_{m:02d}.nc4"
+        p = w / f"IMERG-Final.CLIM.2001-2022.{m:02d}.V07B.nc4"   # NASA's real naming
         nc(p, 1, "mm/day" if m == 7 else "mm/hr", 3.0 if m == 7 else 0.1)
         z.write(p, f"IMERG Monthly Climatology NetCDF/{p.name}")
 PY

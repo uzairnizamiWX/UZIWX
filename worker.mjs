@@ -174,6 +174,78 @@ function nwsAlerts(request, url, ctx) {
   return relay(request, ctx, new Request(url.origin + "/api/nws-alerts"), "https://api.weather.gov/alerts/active?status=actual", 60,
     (b) => /"features"/.test(b), "application/geo+json");
 }
+// /api/iem-lsr relays IEM's storm reports (same query as the page: hours=1..72, or sts/ets in YYYY-MM-DDTHH:MMZ).
+export function lsrQuery(sp) {
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/, sts = sp.get("sts"), ets = sp.get("ets"), hours = sp.get("hours");
+  if (sts || ets) return iso.test(sts || "") && iso.test(ets || "") && Date.parse(ets) > Date.parse(sts) && Date.parse(ets) - Date.parse(sts) <= 3 * 864e5 ? { sts, ets } : null;
+  const h = Number(hours || 24);
+  return h >= 1 && h <= 72 && h % 1 === 0 ? { hours: String(h) } : null;
+}
+function iemLsr(request, url, ctx) {
+  const q = lsrQuery(url.searchParams);
+  if (!q) return json({ error: "bad query" }, 400);
+  const qs = new URLSearchParams(q).toString(), past = q.ets && Date.parse(q.ets) < Date.now() - 864e5;
+  return relay(request, ctx, new Request(url.origin + "/api/iem-lsr?" + qs), "https://mesonet.agron.iastate.edu/geojson/lsr.geojson?" + qs,
+    past ? 3600 : 120, (b) => /"features"/.test(b), "application/geo+json");
+}
+// /api/spc-reports: SPC's storm reports (tornado, wind, hail) as GeoJSON shaped like IEM's, the backup when IEM is down.
+// day=live gives the last 24 hours (SPC's yesterday and today files); day=YYYY-MM-DD gives that 12z-to-12z day (archive from 2004).
+export function spcCsvToFeatures(csv, dayIso) {
+  const d0 = Date.parse(dayIso + "T00:00:00Z"), out = [];
+  let kind = null;
+  for (const raw of csv.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    if (/^Time,/i.test(line)) { kind = /F_Scale/i.test(line) ? "T" : /Speed/i.test(line) ? "G" : /Size/i.test(line) ? "H" : null; continue; }
+    if (!kind) continue;
+    const c = line.split(","); if (c.length < 7) continue;
+    const hhmm = c[0], lat = parseFloat(c[5]), lon = parseFloat(c[6]);
+    if (!/^\d{3,4}$/.test(hhmm) || !isFinite(lat) || !isFinite(lon)) continue;
+    const hh = +hhmm.slice(0, -2), mm = +hhmm.slice(-2), t = d0 + (hh < 12 ? 864e5 : 0) + (hh * 60 + mm) * 60000;
+    let mag = parseFloat(c[1]), unit = "";
+    if (kind === "H") { mag = isFinite(mag) ? mag / 100 : NaN; unit = "INCH"; }
+    else if (kind === "G") unit = "MPH";
+    else { mag = NaN; }
+    out.push({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: {
+      type: kind, typetext: kind === "T" ? "TORNADO" : kind === "H" ? "HAIL" : "TSTM WND GST", magnitude: isFinite(mag) ? String(mag) : "",
+      unit, city: c[2], county: c[3], state: c[4], valid: new Date(t).toISOString().slice(0, 19), source: "SPC storm reports",
+      remark: c.slice(7).join(",").replace(/^"|"$/g, ""), f_scale: kind === "T" ? c[1] : "" } });
+  }
+  return out;
+}
+async function spcFile(name) {
+  const r = await fetch("https://www.spc.noaa.gov/climo/reports/" + name, { headers: { "user-agent": "UziWx (personal, non-commercial weather site)" } });
+  if (!r.ok) return null;
+  const t = await r.text();
+  return /^Time,/im.test(t) ? t : null;
+}
+async function spcReports(request, url, ctx) {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const day = url.searchParams.get("day") || "live";
+  if (day !== "live" && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && Date.parse(day) >= Date.UTC(2004, 0, 1))) return json({ error: "bad day" }, 400);
+  const key = new Request(url.origin + "/api/spc-reports?day=" + day), cache = caches.default, hit = await cache.match(key);
+  if (hit) return hit;
+  // SPC's report day runs 12z to 12z and is named by its start date.
+  const repDay = (t) => new Date(t - 12 * 3600000).toISOString().slice(0, 10);
+  let feats = [];
+  try {
+    if (day === "live") {
+      const now = Date.now(), today = repDay(now), yest = repDay(now - 864e5);
+      const [a, b] = await Promise.all([spcFile("yesterday_filtered.csv").then((x) => x || spcFile("yesterday.csv")), spcFile("today_filtered.csv").then((x) => x || spcFile("today.csv"))]);
+      if (a == null && b == null) return json({ error: "upstream query failed" }, 502);
+      feats = [...(a ? spcCsvToFeatures(a, yest) : []), ...(b ? spcCsvToFeatures(b, today) : [])].filter((f) => now - Date.parse(f.properties.valid + "Z") <= 864e5);
+    } else {
+      const n = day.slice(2).replace(/-/g, "");
+      const a = (await spcFile(n + "_rpts_filtered.csv")) || (await spcFile(n + "_rpts.csv"));
+      if (a == null) return json({ error: "upstream query failed" }, 502);
+      feats = spcCsvToFeatures(a, day);
+    }
+  } catch (e) { return json({ error: "upstream unreachable" }, 502); }
+  const past = day !== "live" && Date.parse(day) < Date.now() - 2 * 864e5;
+  const res = new Response(JSON.stringify({ type: "FeatureCollection", source: "spc", features: feats }), { headers: {
+    "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": "public, max-age=" + (past ? 86400 : 120) } });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
 function gdacs(request, url, ctx) {
   const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "", page = Number(url.searchParams.get("page") || 1);
   const day = /^\d{4}-\d{2}-\d{2}$/;
@@ -317,6 +389,8 @@ export default {
     if (url.pathname === "/api/jma") return jma(request, url, ctx);
     if (url.pathname === "/api/gdacs") return gdacs(request, url, ctx);
     if (url.pathname === "/api/nws-alerts") return nwsAlerts(request, url, ctx);
+    if (url.pathname === "/api/iem-lsr") return iemLsr(request, url, ctx);
+    if (url.pathname === "/api/spc-reports") return spcReports(request, url, ctx);
     if (url.pathname.startsWith("/api/iem/")) return iemTile(request, url, ctx);
     if (url.pathname === "/api/nfhl") return nfhl(request, url, ctx);
     if (url.pathname.startsWith("/api/nfhl/tile/")) return nfhlTile(request, url, ctx);

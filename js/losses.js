@@ -249,18 +249,39 @@
       paint: { "text-color": "#fff", "text-halo-color": "#07060c", "text-halo-width": 1.4 } });
     return true;
   }
-  var lastFC = null;
+  var lastFC = null, lastLabel = "";
   function setFC(fc) {
     lastFC = fc; var map = A().map;
+    renderChip();
     if (!ensureLayer()) { if (map) map.once("idle", function () { setFC(lastFC); }); return; }
     map.getSource("loss_ev").setData(fc);
   }
+  // A chip on the map while loss events or tracks are shown: they sit outside the layer menus, so this is how to clear them.
+  function renderChip() {
+    var c = document.getElementById("lossChip"), n = lastFC && lastFC.features.length;
+    if (!n) { if (c) c.remove(); return; }
+    if (!c) {
+      c = document.createElement("div"); c.id = "lossChip"; c.className = "losschip";
+      (document.querySelector(".stage") || document.body).appendChild(c);
+    }
+    c.innerHTML = "<span class='dot' style='background:" + COL["Tropical Cyclone"] + "'></span><span>Loss events: " + esc(lastLabel || "on the map") + "</span>" +
+      "<button type='button' data-lclear aria-label='Remove loss events from the map' title='Remove from the map'>×</button>";
+  }
+  function clearMap() {
+    lastFC = { type: "FeatureCollection", features: [] }; lastLabel = "";
+    var map = A().map; if (map && map.getSource("loss_ev")) map.getSource("loss_ev").setData(lastFC);
+    var pp = document.querySelector(".maplibregl-popup"); if (pp && /data-lclear/.test(pp.innerHTML)) { var x = pp.querySelector(".maplibregl-popup-close-button"); if (x) x.click(); }
+    renderChip();
+  }
+  L.clearMap = clearMap;
+  document.addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("[data-lclear]")) { ev.preventDefault(); clearMap(); } });
   if (A().styleHooks) A().styleHooks.push(function () { if (lastFC) setFC(lastFC); });
   function showList(list, fly) {
     var pts = list.filter(function (e) { return e.lat != null; }), mx = Math.max.apply(null, pts.map(function (e) { return e.prim || 0; }).concat([1]));
     var feats = pts.map(function (e) { return { type: "Feature", geometry: { type: "Point", coordinates: [e.lon, e.lat] }, properties: { i: e.i, col: COL[e.peril] || COL.Other, r: Math.sqrt((e.prim || 0) / mx), label: e.name.replace(/\s*\(.*\)$/, ""),
       pop: e.name + "|" + (econ(e) ? "Economic " + money(econ(e).value, econ(e).currency) : "") + (insured(e)[0] ? (econ(e) ? " · " : "") + "Insured " + money(insured(e)[0].value, insured(e)[0].currency) : "") } }; });
     var withT = list.filter(function (e) { return e.tracks && e.tracks.length; });
+    lastLabel = list.length === 1 ? list[0].name.replace(/\s*\(.*\)$/, "") : list.length + " events";
     var go = function (extra) {
       var fc = { type: "FeatureCollection", features: feats.concat(extra || []) };
       setFC(fc); A().closeSheet && A().closeSheet();
@@ -287,7 +308,7 @@
   L.mapPopupHTML = function (p) {
     var e = D && D.events[p.i]; if (!e) return "<h3>Loss event</h3>";
     return "<h3>" + esc(e.name) + "</h3><p class='muted'>" + esc(e.peril + " · " + dates(e)) + (e.place ? " · " + esc(e.place) : "") + "</p><ul class='lfigs'>" + figs(e).map(L.figureHTML).join("") +
-      "</ul><button type='button' class='chip' data-sheet='losses' data-lopen='" + e.i + "'>Open in Losses</button>";
+      "</ul><button type='button' class='chip' data-sheet='losses' data-lopen='" + e.i + "'>Open in Losses</button> <button type='button' class='chip' data-lclear>Remove from map</button>";
   };
   document.addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("[data-lopen]"); if (b && D) { var e = D.events[+b.getAttribute("data-lopen")]; st.region = e.region; st.open = e.i; st.q = ""; st.from = 1980; st.to = 2100; st.perils = {}; st.more = true; st.scrollTo = true; } }, true);
 

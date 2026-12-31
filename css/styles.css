@@ -567,3 +567,9 @@ body.pt-open .maplibregl-ctrl-bottom-right{right:var(--pt)}
 .top.fit3 .mbtn .lbl{display:none}
 .top.fit3 .mbtn{padding:8px 10px}
 
+.losschip{position:absolute;left:16px;bottom:96px;z-index:520;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:999px;background:rgba(20,16,34,.92);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#fff;max-width:calc(100% - 32px);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.losschip span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.losschip .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.losschip button{border:0;background:rgba(255,255,255,.1);color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:16px;line-height:1;flex:none}
+.losschip button:hover{background:rgba(255,255,255,.22)}
+@media (max-width:900px){.losschip{left:12px;bottom:auto;top:118px;max-width:calc(100% - 150px)}}
