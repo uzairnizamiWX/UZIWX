@@ -103,8 +103,27 @@ def read_nc(path):
     return vals, days, lat, lon
 
 
-def download(vkey, year, dest):
+def real_cdsapi():
+    """Import cdsapi with the real "ecmwf" package, never our scripts/models/ecmwf.py."""
+    models = os.path.abspath(str(pathlib.Path(__file__).resolve().parents[1] / "models"))
+    m = sys.modules.get("ecmwf")
+    if m is not None and not hasattr(m, "__path__"):   # our single-file ecmwf.py got in first: drop it
+        del sys.modules["ecmwf"]
+    saved = sys.path[:]
+    sys.path[:] = [q for q in sys.path if os.path.abspath(q or ".") != models]
+    try:
+        import ecmwf.datastores  # noqa: F401
+    except ImportError as e:
+        sys.exit("ERA5: the ecmwf-datastores-client package is missing (" + str(e) + "). "
+                 "Add it to the pip install line in .github/workflows/climo-era5.yml.")
+    finally:
+        sys.path[:] = saved
     import cdsapi
+    return cdsapi
+
+
+def download(vkey, year, dest):
+    cdsapi = real_cdsapi()
     v = VARS[vkey]
     req = {"product_type": "reanalysis", "variable": [v["cds"]], "year": str(year),
            "month": [f"{m:02d}" for m in range(1, 13)], "day": [f"{d:02d}" for d in range(1, 32)],
