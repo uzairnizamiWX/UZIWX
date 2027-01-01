@@ -4,8 +4,10 @@
 # Needs the GitHub secret CDSAPI_KEY: the personal access token from a free Copernicus Climate Data
 # Store account (cds.climate.copernicus.eu), with the licence on the "ERA5 post-processed daily
 # statistics on single levels" dataset page accepted once.
-# The CDS queue can be slow. Each finished year is kept in the Actions cache, so if a run stops at the
-# time limit, run the workflow again and it carries on from there.
+# The CDS queue is the slow part. The download step sends every missing year to the CDS at once (12 waiting
+# at a time) and collects each as it finishes. It stops by itself after about 290 minutes, keeping the finished
+# years and the queued request ids in the Actions cache, so running the workflow again carries on where it
+# stopped. The build step publishes only once every year is in; until then it notes how many are left.
 name: climo-era5
 on:
   workflow_dispatch:
@@ -33,7 +35,7 @@ jobs:
         uses: actions/cache/restore@v4
         with: { path: /tmp/uziwx-era5, key: "era5-work-${{ github.run_id }}", restore-keys: "era5-work-" }
       - name: Download and average the years
-        run: python scripts/climo/era5.py --years "${{ inputs.years }}" --only-download
+        run: python scripts/climo/era5.py --years "${{ inputs.years }}" --only-download --max-minutes 290
         timeout-minutes: 320
       - name: Keep finished years for the next run
         if: always()
