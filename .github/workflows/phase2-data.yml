@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: python scripts/phase2/fetch_fema_declarations.py --since 2000
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: data/fema-refresh
           title: "Data refresh: FEMA declarations"
