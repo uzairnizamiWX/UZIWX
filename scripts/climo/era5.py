@@ -25,6 +25,7 @@ and CDSAPI_KEY from the environment.
 """
 import argparse
 import json
+import time
 import os
 import pathlib
 import sys
@@ -122,16 +123,74 @@ def real_cdsapi():
     return cdsapi
 
 
-def download(vkey, year, dest):
-    cdsapi = real_cdsapi()
+def cds_request(vkey, year):
     v = VARS[vkey]
-    req = {"product_type": "reanalysis", "variable": [v["cds"]], "year": str(year),
-           "month": [f"{m:02d}" for m in range(1, 13)], "day": [f"{d:02d}" for d in range(1, 32)],
-           "daily_statistic": v["stat"], "time_zone": "utc+00:00", "frequency": "1_hourly", "area": AREA}
-    c = cdsapi.Client(url=os.environ.get("CDSAPI_URL", "https://cds.climate.copernicus.eu/api"), key=os.environ.get("CDSAPI_KEY"), quiet=True)
-    tmp = dest.with_suffix(".part")
-    c.retrieve(DATASET, req).download(str(tmp))
-    tmp.rename(dest)
+    return {"product_type": "reanalysis", "variable": [v["cds"]], "year": str(year),
+            "month": [f"{m:02d}" for m in range(1, 13)], "day": [f"{d:02d}" for d in range(1, 32)],
+            "daily_statistic": v["stat"], "time_zone": "utc+00:00", "frequency": "1_hourly", "area": AREA}
+
+
+def year_done(vkey, year, work):
+    return all((work / vkey / f"{year}-{m:02d}.npy").exists() for m in range(1, 13))
+
+
+def fetch_all(work, years, res, max_active=12, budget_min=290, poll_s=60):
+    """Submit every missing (variable, year) to the CDS at once (up to max_active waiting), download each as it
+    finishes, and average it right away. The CDS queue is the slow part, so requests wait in parallel instead of
+    one after another. Request ids are kept in work/requests.json (saved in the Actions cache with the finished
+    years), so a run stopped at its time budget is picked up by the next run without queueing again.
+    Returns True when every year is done, False when the time budget ran out first."""
+    todo = [(k, y) for k in VARS for y in years if not year_done(k, y, work)]
+    if not todo:
+        return True
+    real_cdsapi()                                   # makes sure "ecmwf" is the real package, not ours
+    from ecmwf.datastores import Client
+    client = Client(url=os.environ.get("CDSAPI_URL", "https://cds.climate.copernicus.eu/api"),
+                    key=os.environ.get("CDSAPI_KEY"), progress=False)
+    reqf = work / "requests.json"
+    reqs = json.loads(reqf.read_text()) if reqf.exists() else {}
+    fails = reqs.pop("_fails", {})                  # CDS failures per variable-year; 3 strikes and it is skipped
+    t0 = time.time()
+    print(f"  {len(todo)} variable-years to fetch; {len(reqs)} requests already queued from an earlier run", flush=True)
+    while True:
+        for key in list(reqs):
+            vkey, year = key.split(":"); year = int(year)
+            if year_done(vkey, year, work):
+                del reqs[key]; continue
+            try:
+                r = client.get_remote(reqs[key]); st = r.status
+            except Exception as e:                  # expired or unknown request: submit it again
+                print(f"  {key}: request not found ({e}); resubmitting", flush=True)
+                del reqs[key]; continue
+            if st == "successful":
+                nc = work / f"{vkey}_{year}.nc"; tmp = nc.with_suffix(".part")
+                r.download(str(tmp)); tmp.rename(nc)
+                year_months(vkey, year, work, res, "cds")
+                del reqs[key]
+            elif st in ("failed", "rejected", "dismissed", "deleted"):
+                fails[key] = fails.get(key, 0) + 1
+                print(f"  {key}: CDS says {st} (try {fails[key]} of 3)", flush=True)
+                del reqs[key]
+        todo = [(k, y) for k in VARS for y in years if not year_done(k, y, work)]
+        given_up = [f"{k}:{y}" for k, y in todo if fails.get(f"{k}:{y}", 0) >= 3]
+        if not todo or len(given_up) == len(todo):
+            if given_up:
+                print(f"::warning::ERA5: the CDS failed 3 times for {', '.join(given_up)}; skipped. Check the request in your CDS account.", flush=True)
+            reqf.write_text(json.dumps({"_fails": fails}))
+            return not given_up
+        for vkey, year in todo:
+            key = f"{vkey}:{year}"
+            if key in reqs or len(reqs) >= max_active or fails.get(key, 0) >= 3:
+                continue
+            reqs[key] = client.submit(DATASET, cds_request(vkey, year)).request_id
+            print(f"  queued {vkey} {year} at the CDS", flush=True)
+        reqf.write_text(json.dumps(dict(reqs, _fails=fails)))
+        mins = (time.time() - t0) / 60
+        if mins >= budget_min:
+            print(f"::warning::ERA5: {len(todo)} variable-years still waiting after {mins:.0f} minutes. "
+                  f"Run the climo-era5 workflow again to carry on; queued requests are kept.", flush=True)
+            return False
+        time.sleep(poll_s)
 
 
 def fake_year(vkey, year, res):
@@ -158,8 +217,7 @@ def year_months(vkey, year, work, res, source):
     else:
         nc = work / f"{vkey}_{year}.nc"
         if not nc.exists():
-            print(f"  downloading {vkey} {year} from the CDS…", flush=True)
-            download(vkey, year, nc)
+            return                      # not downloaded yet: fetch_all brings it
         raw, days, lat, lon = read_nc(nc)
         vals = regrid(raw, lat, lon, res)
         nc.unlink()          # keep only the small averaged copy
@@ -186,15 +244,27 @@ def main():
     ap.add_argument("--res", type=float, default=0.5)
     ap.add_argument("--source", default="cds", choices=["cds", "fake"])
     ap.add_argument("--only-download", action="store_true", help="fetch and average the years, then stop (for a run split in parts)")
+    ap.add_argument("--max-minutes", type=float, default=290, help="stop fetching after this long, so the finished years can be saved")
+    ap.add_argument("--max-active", type=int, default=12, help="CDS requests waiting at once")
     a = ap.parse_args()
     y0, y1 = (int(x) for x in a.years.split("-"))
     years = list(range(y0, y1 + 1))
     work = pathlib.Path(a.work); work.mkdir(parents=True, exist_ok=True)
     if a.source == "cds" and not os.environ.get("CDSAPI_KEY"):
         sys.exit("CDSAPI_KEY is not set: add your CDS personal access token as the GitHub secret CDSAPI_KEY")
-    for vkey in VARS:
-        for y in years:
-            year_months(vkey, y, work, a.res, a.source)
+    if a.source == "fake":
+        for vkey in VARS:
+            for y in years:
+                year_months(vkey, y, work, a.res, a.source)
+    elif a.only_download:
+        fetch_all(work, years, a.res, a.max_active, a.max_minutes)
+        return
+    missing = [f"{k} {y}" for k in VARS for y in years if not year_done(k, y, work)]
+    if missing:
+        # the build step never downloads: it waits until the download step has every year
+        print(f"::warning::ERA5: {len(missing)} variable-years not downloaded yet (first: {missing[0]}). "
+              "Nothing published; run the climo-era5 workflow again.", flush=True)
+        return
     if a.only_download:
         return
     store = R2Store() if a.out == "r2" else LocalStore(a.out.split(":", 1)[1])
