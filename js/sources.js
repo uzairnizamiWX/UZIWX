@@ -108,6 +108,7 @@ window.WX_SOURCES = {
       "region": "Global",
       "kind": "tiles",
       "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=GetCapabilities",
+      "test_url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/2/1/1.jpeg",
       "refresh_sec": 0,
       "license": "NASA open data, no restrictions; credit NASA GIBS",
       "attribution": "Imagery: NASA GIBS, JMA Himawari",
