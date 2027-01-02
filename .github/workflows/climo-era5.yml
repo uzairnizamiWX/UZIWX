@@ -32,14 +32,14 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -q numpy pillow boto3 netCDF4 cdsapi ecmwf-datastores-client
       - name: Restore finished years
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with: { path: /tmp/uziwx-era5, key: "era5-work-${{ github.run_id }}", restore-keys: "era5-work-" }
       - name: Download and average the years
         run: python scripts/climo/era5.py --years "${{ inputs.years }}" --only-download --max-minutes 290
         timeout-minutes: 320
       - name: Keep finished years for the next run
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with: { path: /tmp/uziwx-era5, key: "era5-work-${{ github.run_id }}" }
       - name: Build and publish the percentile grids
         run: |
